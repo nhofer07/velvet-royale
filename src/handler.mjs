@@ -10,6 +10,7 @@ export const contentTypes={
   '/style.css':['style.css','text/css; charset=utf-8'],
   '/app.mjs':['app.mjs','text/javascript; charset=utf-8'],
   '/realtime.mjs':['realtime.mjs','text/javascript; charset=utf-8'],
+  '/actors.mjs':['actors.mjs','text/javascript; charset=utf-8'],
   '/effects.mjs':['effects.mjs','text/javascript; charset=utf-8'],
   '/world.mjs':['world.mjs','text/javascript; charset=utf-8'],
   '/three.module.min.js':['three.module.min.js','text/javascript; charset=utf-8'],

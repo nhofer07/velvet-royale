@@ -1,5 +1,6 @@
 import * as T from '/three.module.min.js'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,denominations,feltFields,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,emotes,validEmote,smokePuffs} from '/effects.mjs'
+import {createActorRig,gestureAt} from '/actors.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,denominations,feltFields,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 export const stations={
   slots:{name:'Slots', x:-6.15,z:-2.3, label:2.72,color:'#f498c9'},
@@ -550,163 +551,18 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     tag.rotation.x=-Math.PI/2
     actionBox(bar,'bar',id,x,1.34,.097,.85,.39,.42)
   }
-  const avatar=(x,z,color,other=false,dealing=false)=>{
-    const o=group(scene,x,0,z)
-    const cloth=mat(color,.18,.48)
-    const skin=mat(other?0xd4a08c:0xedb99e,.01,.59)
-    const footShadow=shade(o,0,.06,1.12,.82)
-    const circle=tor(o,.39,.016,0,.032,0,other?mint:amber)
-    const body=group(o,0,0,0)
-    const legs=[], arms=[]
-    for(const side of [-1,1]){
-      const leg=group(body,side*.12,.43,0)
-      cyl(leg,.091,.074,.207,0,-.092,0,black,10)
-      const shin=group(leg,0,-.191,0)
-      cyl(shin,.073,.06,.20,0,-.082,0,black,10)
-      box(shin,.15,.106,.222,0,-.188,.044,black)
-      legs.push({leg,shin})
-    }
-    cyl(body,.19,.145,.42,0,.61,0,cloth,12).scale.z=.8
-    for(const side of [-1,1]){
-      const arm=group(body,side*.196,.756,0)
-      arm.rotation.z=side*.16
-      cyl(arm,.059,.044,.33,0,-.153,0,cloth,10)
-      sphere(arm,.047,0,-.328,0,skin)
-      arms.push(arm)
-    }
-    cyl(body,.068,.07,.07,0,.845,0,skin,10)
-    sphere(body,.133,0,.966,0,skin)
-    if(dealing){
-      sphere(body,.128,0,1.032,-.039,black).scale.set(1,.58,.77)
-      for(const eye of [-.044,.044]) sphere(body,.012,eye,.974,.118,black)
-      sphere(body,.025,0,.944,.126,skin)
-      box(body,.124,.23,.015,0,.663,.153,white)
-      box(body,.108,.038,.023,0,.771,.166,black)
-      box(body,.049,.025,.021,-.11,.708,.151,pale)
-    }else{
-      cyl(body,.149,.17,.031,0,1.054,.013,black,20)
-      cyl(body,.104,.116,.135,0,1.105,0,black,18)
-      cyl(body,.115,.118,.023,0,1.058,0,pale,18)
-    }
-    return {o,body,circle,legs,arms,footShadow}
-  }
+  const actors=createActorRig({group,mesh,cyl,box,sphere,shade,tor,mat,glow,canvasTexture,pale,brass,mint,amber,white,black},scene,camera,reduce,onSmoke)
+  const {avatar}=actors
   const blackjackDealer=avatar(6.23,-3.28,0x197e67,false,true)
   const rouletteDealer=avatar(-1.07,-4.60,0x925941,false,true)
   const bartender=avatar(-7.65,4.25,0x743a59,false,true)
   let servedAt=-Infinity
   for(const dealer of [blackjackDealer,rouletteDealer,bartender]){
     dealer.circle.visible=false
-    dealer.o.position.y=.19
-    dealer.o.scale.setScalar(1.43)
+    dealer.o.position.y=.12
   }
   const player=avatar(0,4.52,0xa14675)
   player.o.visible=false
-  const tobacco=mat(0xc9894f,.02,.78), paper=mat(0xffefda,.02,.72)
-  const lighterShell=mat(0x337f75,.48,.33)
-  const skinProp=mat(0xd79c83,.03,.62)
-  const sleeve=mat(0xb04777,.12,.58)
-  function cigarette(parent){
-    const piece=group(parent,0,0,0)
-    cyl(piece,.014,.014,.128,-.100,0,0,paper,14).rotation.z=Math.PI/2
-    cyl(piece,.014,.014,.048,-.015,0,0,tobacco,14).rotation.z=Math.PI/2
-    const ember=sphere(piece,.014,-.167,0,0,glow(0xff531e))
-    ember.visible=false
-    return {piece,ember}
-  }
-  function lighter(parent){
-    const piece=group(parent,0,0,0)
-    box(piece,.056,.091,.032,0,0,0,lighterShell)
-    box(piece,.056,.023,.032,0,.05,0,brass)
-    const wheel=cyl(piece,.013,.013,.026,.008,.069,0,black,13)
-    wheel.rotation.x=Math.PI/2
-    const flame=group(piece,-.012,.094,0)
-    const outer=mesh(flame,new T.ConeGeometry(.019,.065,14),glow(0xff8627),0,.005,0)
-    sphere(flame,.013,0,-.013,0,glow(0xffe6a3))
-    outer.rotation.z=-.12
-    flame.visible=false
-    return {piece,flame}
-  }
-  const firstHands=group(camera,0,0,0)
-  firstHands.visible=false
-  scene.add(camera)
-  function handProp(side){
-    const part=group(firstHands,0,0,0)
-    const forearm=cyl(part,.054,.084,.25,side*.084,-.103,.067,sleeve,16)
-    forearm.rotation.set(.46,0,side*.49)
-    const palm=sphere(part,.056,0,0,0,skinProp)
-    palm.scale.set(1.05,.71,.83)
-    for(let i=0;i<4;i++){
-      const finger=cyl(part,.013,.016,.063,(i-1.6)*.022,.032,-.014-(i%2)*.007,skinProp,10)
-      finger.rotation.x=.52
-    }
-    const thumb=cyl(part,.015,.017,.056,side*-.046,-.002,-.018,skinProp,10)
-    thumb.rotation.z=side*-.78
-    return part
-  }
-  const leftHand=handProp(-1), rightHand=handProp(1)
-  const firstSmoke=cigarette(rightHand)
-  firstSmoke.piece.position.set(-.007,.054,-.032)
-  const firstFlame=lighter(leftHand)
-  firstFlame.piece.position.set(.007,.042,-.030)
-  const smokeTexture=canvasTexture(96,96,(ctx,w,h)=>{
-    const fade=ctx.createRadialGradient(w/2,h/2,1,w/2,h/2,w/2)
-    fade.addColorStop(0,'rgba(249,231,236,.68)')
-    fade.addColorStop(.58,'rgba(213,199,225,.28)')
-    fade.addColorStop(1,'rgba(213,199,225,0)')
-    ctx.fillStyle=fade;ctx.fillRect(0,0,w,h)
-  })
-  const smokeSprites=Array.from({length:6},()=>{
-    const sprite=new T.Sprite(new T.SpriteMaterial({map:smokeTexture,transparent:true,depthWrite:false,opacity:0}))
-    firstHands.add(sprite)
-    return sprite
-  })
-  const litEnd=new T.Vector3(), flameTip=new T.Vector3()
-  let lastSmokeStage=-1
-  function smokingTime(gesture,stamp){
-    return gesture?.name==='smoke'?stamp-gesture.started:Infinity
-  }
-  function smokeIntensity(t){
-    return smokePuffs.reduce((peak,start)=>Math.max(peak,Math.sin(Math.PI*clamp((t-start)/775))),0)
-  }
-  function drawFirstSmoke(t){
-    const active=t>=0&&t<gestureDuration('smoke')
-    firstHands.visible=active&&!tableTop
-    let stage=-1
-    if(active) stage=smokePuffs.filter(start=>t>=start).length
-    if(stage!==lastSmokeStage){lastSmokeStage=stage;onSmoke(stage)}
-    if(!firstHands.visible) return
-    const lift=clamp(t/420)*clamp((gestureDuration('smoke')-t)/530)
-    const lighting=Math.sin(Math.PI*clamp((t-390)/1250))
-    const pull=smokeIntensity(t)
-    const reach=lighting*.78+pull*.88
-    rightHand.position.set(mix(.32,.078,reach),mix(-.44,-.12,lift)*(.99+lighting*.035)+pull*.046,-.64+pull*.16)
-    rightHand.rotation.set(-.17-pull*.22, -.19-pull*.28,.14+reach*.22)
-    const leftLift=lift*clamp((1860-t)/340)
-    leftHand.position.set(mix(-.29,-.06,lighting),mix(-.68,-.168,leftLift)+lighting*.075,-.64+lighting*.04)
-    leftHand.rotation.set(.13,-.29, -.23+lighting*.32)
-    leftHand.visible=t<1880
-    firstFlame.flame.visible=t>=680&&t<1410
-    firstFlame.flame.scale.setScalar(reduce?1:1+Math.sin(t*.071)*.14)
-    const contact=clamp((t-510)/250)*clamp((1590-t)/225)
-    if(contact>0){
-      firstHands.worldToLocal(firstSmoke.ember.getWorldPosition(litEnd))
-      firstHands.worldToLocal(firstFlame.flame.localToWorld(flameTip.set(0,.026,0)))
-      leftHand.position.addScaledVector(litEnd.sub(flameTip),contact)
-    }
-    firstSmoke.ember.visible=t>=1030&&t<7440
-    firstSmoke.ember.scale.setScalar(.77+pull*.30)
-    firstSmoke.piece.scale.x=mix(1,.70,stage/3)
-    const exhale=smokePuffs.find(start=>t>=start+520&&t<start+1660)
-    smokeSprites.forEach((sprite,index)=>{
-      const progress=exhale==null?-1:(t-exhale-520-index*92)/790
-      sprite.visible=progress>=0&&progress<1
-      if(!sprite.visible) return
-      const spread=.066+progress*.21
-      sprite.position.set(-.13-progress*.19+index*.019,-.105+progress*.21,-.37-progress*.24)
-      sprite.scale.set(spread,spread*1.17,1)
-      sprite.material.opacity=Math.sin(progress*Math.PI)*.44
-    })
-  }
   const accentLights=[[-6,-2.3,0xf06abd],[0,-3.85,0xf2a452],[6,-2.2,0x6fd4aa]]
   for(const [x,z,c] of accentLights) lamp(scene,x,2.8,z+.5,c,12,9)
   for(const [x,z] of [[-9.6,2.5],[9.6,2.5],[-10.15,-5.7],[10.15,-5.7]]){
@@ -852,54 +708,6 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     if(!Number.isFinite(age)||age<0||age>=gestureDuration(gesture.name)) return
     figure.emote={id:gesture.id,name:gesture.name,started:performance.now()-age}
   }
-  function emotePose(figure,clock,sitting){
-    const gesture=figure.emote
-    if(!gesture) return ''
-    const smoke=smokingTime(gesture,clock)
-    if(smoke<gestureDuration('smoke')){
-      const [left,right]=figure.arms
-      if(!figure.smokeProps){
-        const cig=cigarette(right), flame=lighter(left)
-        cig.piece.position.set(0,-.315,.026)
-        cig.piece.scale.setScalar(.62)
-        flame.piece.position.set(0,-.335,.015)
-        flame.piece.scale.setScalar(.66)
-        figure.smokeProps={cig,flame}
-      }
-      const {cig,flame}=figure.smokeProps
-      const ignite=Math.sin(Math.PI*clamp((smoke-390)/1250))
-      const pull=smokeIntensity(smoke)
-      right.rotation.x=-.69-ignite*.54-pull*.77
-      right.rotation.z=.16-ignite*.26-pull*.18
-      left.rotation.x=-ignite*1.29
-      left.rotation.z=-.16+ignite*.24
-      cig.piece.visible=true; cig.ember.visible=smoke>=1030
-      flame.piece.visible=smoke<1880; flame.flame.visible=smoke>=680&&smoke<1410
-      return emotes.smoke.icon
-    }
-    if(figure.smokeProps){figure.smokeProps.cig.piece.visible=false;figure.smokeProps.flame.piece.visible=false}
-    const phase=(clock-gesture.started)/gestureDuration(gesture.name)
-    if(phase<0||phase>=1) return ''
-    const lift=Math.sin(Math.PI*phase)
-    const repeat=reduce?0:Math.sin(phase*Math.PI*16)
-    const [left,right]=figure.arms
-    if(gesture.name==='wave'){
-      right.rotation.z=.16+lift*(2.18+.26*repeat)
-      right.rotation.x=-lift*.45
-    }else if(gesture.name==='cheer'){
-      right.rotation.z=.16+lift*(2.49+.08*repeat)
-      left.rotation.z=-right.rotation.z
-      figure.body.position.y+=(1-sitting)*Math.abs(repeat)*lift*.10
-    }else if(gesture.name==='clap'){
-      left.rotation.x=right.rotation.x=-lift*1.6
-      left.rotation.z=.09+lift*(.72+.24*repeat)
-      right.rotation.z=-left.rotation.z
-    }else if(gesture.name==='bow'){
-      figure.body.rotation.x=lift*.85
-      left.rotation.x=right.rotation.x=lift*.18
-    }
-    return emotes[gesture.name].icon
-  }
   const viewPos=new T.Vector3()
   const articulated=(figure,moving,facing,dt,sitting=0)=>{
     const turn=Math.atan2(Math.sin(facing-figure.body.rotation.y),Math.cos(facing-figure.body.rotation.y))
@@ -909,14 +717,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       const step=i===0?stride:-stride
       leg.rotation.x=mix(step,-1.47,sitting)
       shin.rotation.x=mix(Math.max(0,-step*.46),1.49,sitting)
-      figure.arms[i].rotation.x=mix(-step*.53,-.45,sitting)
-      figure.arms[i].rotation.z=i===0?-.16:.16
     })
-    figure.body.rotation.x=0
-    figure.body.position.y=(moving?Math.abs(stride)*.054:0)+sitting*.26
+    figure.body.position.y=(moving?Math.abs(stride)*.035:0)-sitting*.17
     figure.footShadow.position.y=.015-figure.o.position.y
     figure.circle.position.y=.032-figure.o.position.y
-    return emotePose(figure,performance.now(),sitting)
+    return actors.pose(figure,gestureAt(figure.emote,performance.now()),moving,stride,sitting)
   }
   const project=(el,p)=>{
     viewPos.copy(p).project(activeCamera())
@@ -1060,9 +865,12 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     const intox=timeLeft>0&&!reduce?buzz.level*clamp(timeLeft/4200):0
     const roll=Math.sin(elapsed*2.9)*intox*.018
     const yaw=viewYaw+Math.sin(elapsed*2.2)*intox*.012
-    const pitch=viewPitch+Math.cos(elapsed*1.8)*intox*.012
+    const gesture=gestureAt(player.emote,now)
+    const bow=(gesture?.bow??0)*(reduce?.56:1)
+    const pitch=viewPitch+Math.cos(elapsed*1.8)*intox*.012-bow*.53
     const shift=fullTable?(stations[spot.game].x-spot.x)*.13:0
-    camera.position.set(o.position.x+shift*seatBlend,1.61+lift*seatBlend+height+bob,o.position.z+back*seatBlend)
+    camera.position.set(o.position.x+shift*seatBlend+Math.sin(yaw)*bow*.14,
+      1.61+lift*seatBlend+height+bob-bow*.19,o.position.z+back*seatBlend+Math.cos(yaw)*bow*.14)
     target.set(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch))
     camera.lookAt(target)
     camera.rotateZ(roll)
@@ -1084,7 +892,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       ball.position.set(Math.sin(pose.ball)*pose.radius*.75,.219+pose.bounce,Math.cos(pose.ball)*pose.radius*.75)
       const push=Math.sin(clamp(t/820)*Math.PI)
       rouletteDealer.arms[0].rotation.x=-push*1.68
-      rouletteDealer.body.rotation.x=push*.32
+      rouletteDealer.torso.rotation.x=push*.32
       rouletteDealer.arms[1].rotation.x=-Math.sin(clamp((t-250)/740)*Math.PI)*1.29
     }else{
       rouletteDealer.arms[0].rotation.x=Math.sin(elapsed*1.6)*.035
@@ -1118,10 +926,10 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       }
     })
     blackjackDealer.arms[1].rotation.x=-reach*1.65
-    blackjackDealer.body.rotation.x=reach*.24
+    blackjackDealer.torso.rotation.x=reach*.24
     const sip=clamp((now-servedAt)/760)
     bartender.arms[1].rotation.x=-Math.sin(sip*Math.PI)*1.56
-    bartender.body.rotation.x=Math.sin(sip*Math.PI)*.17
+    bartender.torso.rotation.x=Math.sin(sip*Math.PI)*.17
     for(const record of wagerMeshes.values()){
       const t=reduce?1:clamp((now-record.at)/480)
       record.o.position.set(mix(record.originX,record.x,t),record.y+Math.sin(t*Math.PI)*.17,mix(record.originZ,record.z,t))
@@ -1148,11 +956,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       if(peer.el.textContent!==label) peer.el.textContent=label
       peer.el.classList.toggle('has-emote',Boolean(gesture))
       if(seated && seat?.game!==seats[seated].game && Math.hypot(p.x-o.position.x,p.z-o.position.z)>4) peer.el.hidden=true
-      else project(peer.el,signal.set(p.x,p.y+1.57+peer.sitting*.23,p.z))
+      else project(peer.el,signal.set(p.x,p.y+1.72-peer.sitting*.18,p.z))
     }
     player.o.visible=tableTop
     if(tableTop) articulated(player,false,Math.PI,dt,seatBlend)
-    drawFirstSmoke(smokingTime(player.emote,now))
+    actors.firstPerson(gesture,tableTop)
     renderer.render(scene,activeCamera())
   })
   function walkToStation(game,chair){
