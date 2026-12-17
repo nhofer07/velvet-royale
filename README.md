@@ -14,6 +14,10 @@ npm start
 
 Mit WASD läufst du, mit E setzt du dich oder stehst auf. An den Blackjack- und Roulette-Tischen schaltet T zwischen Sitzblick und Draufsicht um. Über **Gruppe** erstellst du einen Raum oder trittst mit einem Code bei. Alle Spieler einer Gruppe müssen dieselbe Server-URL aufrufen.
 
+## Änderungen festhalten
+
+Halte jede Projektänderung in einem Git-Commit fest. Prüfe zuerst die geänderten Dateien und beschreibe im Commit kurz, was sich geändert hat.
+
 ## Build
 
 ```sh
