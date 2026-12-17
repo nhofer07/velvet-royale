@@ -1,3 +1,5 @@
+import {gestureDuration,validEmote} from '/effects.mjs'
+
 const settling=(pc,time)=>new Promise(resolve=>{
   if(pc.iceGatheringState==='complete'){resolve();return}
   const done=()=>{clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',changed);resolve()}
@@ -32,13 +34,14 @@ export function roomRealtime(self, publish, onMove, onLinks){
     }
     dc.onclose=report
     dc.onmessage=event=>{
-      if(peers.get(peer.id)!==peer || typeof event.data!=='string' || event.data.length>190) return
+      if(peers.get(peer.id)!==peer || typeof event.data!=='string' || event.data.length>300) return
       try{
-        const {id,x,z,heading,moving}=JSON.parse(event.data)
-        if(!Number.isSafeInteger(id)||id<=peer.sequence||![x,z,heading].every(Number.isFinite)
-          ||Math.abs(x)>10.6||z< -6.1||z>7.3||Math.abs(heading)>3.15||typeof moving!=='boolean') return
+        const {id,x,z,heading,moving,emote,jump=0}=JSON.parse(event.data)
+        if(!Number.isSafeInteger(id)||id<=peer.sequence||![x,z,heading,jump].every(Number.isFinite)
+          ||Math.abs(x)>10.6||z< -6.1||z>7.3||Math.abs(heading)>3.15||jump<0||jump>.78||typeof moving!=='boolean') return
         peer.sequence=id
-        onMove(peer.id,{x,z,heading,moving})
+        const gesture=validEmote(emote)&&Number.isFinite(emote.age)&&emote.age>=0&&emote.age<gestureDuration(emote.name)?emote:null
+        onMove(peer.id,{x,z,heading,moving,jump,emote:gesture})
       }catch{}
     }
   }
@@ -87,13 +90,16 @@ export function roomRealtime(self, publish, onMove, onLinks){
         if(!peer || peer.channel?.readyState!=='open'&&peer.until<Date.now()) void offer(id).catch(()=>{})
       }
     },
-    motion(position){
-      const {x,z,heading,moving}=position
-      const values={x:+x.toFixed(3),z:+z.toFixed(3),heading:+heading.toFixed(3),moving}
-      const next=JSON.stringify(values), time=performance.now()
+    motion(position,emote=null){
+      const {x,z,heading,moving,jump}=position
+      const values={x:+x.toFixed(3),z:+z.toFixed(3),heading:+heading.toFixed(3),moving,jump:+jump.toFixed(3)}
+      const time=performance.now()
+      const age=emote?time-emote.started:Infinity
+      const gesture=emote&&age<gestureDuration(emote.name)?{id:emote.id,name:emote.name,age:Math.max(0,age)}:null
+      const next=JSON.stringify([values,gesture?.id])
       if(time-sentAt<37 || next===signature && time-sentAt<410) return
       signature=next;sentAt=time
-      packet=JSON.stringify({id:++motionCount,...values})
+      packet=JSON.stringify({id:++motionCount,...values,emote:gesture})
       for(const {channel:dc} of peers.values()) if(dc?.readyState==='open'&&dc.bufferedAmount<2048) dc.send(packet)
     },
     close(){

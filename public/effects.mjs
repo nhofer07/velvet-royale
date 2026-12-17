@@ -146,3 +146,16 @@ export function cabinetWins(id,grid){
     return [{cells:line.slice(0,count).map((y,x)=>y*5+x),multiplier}]
   })
 }
+
+export const emoteMs=2600
+export const emotes={
+  wave:{label:'Winken',icon:'👋',feedback:'Du winkst.'},
+  cheer:{label:'Jubeln',icon:'🙌',feedback:'Du jubelst.'},
+  clap:{label:'Klatschen',icon:'👏',feedback:'Du klatschst.'},
+  bow:{label:'Verbeugen',icon:'🙇',feedback:'Du verbeugst dich.'},
+  smoke:{label:'Rauchen',icon:'🚬',feedback:''}
+}
+export const smokePuffs=[2220,4090,5960]
+export const gestureDuration=name=>name==='smoke'?7850:emoteMs
+export const validEmote=value=>Boolean(value&&Object.hasOwn(emotes,value.name)&&
+  typeof value.id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value.id))

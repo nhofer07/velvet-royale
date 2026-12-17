@@ -24,11 +24,23 @@
     <div class="scene-vignette"></div><div id="buzz-effect" hidden></div><div id="crosshair" aria-hidden="true"></div>
     <div class="scene-heading"><div class="eyebrow"><span class="live-dot"></span><span id="floor-status">CASINO GEÖFFNET</span></div><h1>Die Royale <i>Spielhalle.</i></h1></div>
     <div id="labels"></div>
+    <div id="smoke-status" role="status" hidden></div>
     <div class="scene-footer">
-      <div class="movement" aria-label="Steuerung"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Laufen</span><span><kbd>E</kbd> Sitzen</span><span class="pointer-tip" id="look-hint">Klick oder Ziehen · Umschauen</span></div>
+      <div class="movement" aria-label="Steuerung"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Laufen</span><span><kbd>Leertaste</kbd> Springen</span><span><kbd>E</kbd> Sitzen</span><button id="open-emotes" class="emote-launch" aria-keyshortcuts="B" aria-haspopup="dialog"><kbd>B</kbd> Emotes</button><span class="pointer-tip smoke-tip"><kbd>Z</kbd> Zigarette</span><span class="pointer-tip" id="look-hint">Klick oder Ziehen · Umschauen</span></div>
       <button id="table-recenter" class="second-button" aria-keyshortcuts="T" aria-pressed="false" hidden>Tischblick (T)</button>
     </div>
-    <div id="station-hud" hidden><div id="station-speaker"></div><div id="station-timer" role="timer" hidden></div><div id="station-text" role="status"></div><div id="station-actions"></div></div>
+    <div id="station-hud" hidden>
+      <div class="station-heading"><div id="station-speaker"></div><div id="station-timer" role="timer" hidden></div></div>
+      <div id="blackjack-board" aria-label="Blackjack-Handwerte" role="group" hidden>
+        <div class="blackjack-score own"><span>Deine Hand</span><strong id="blackjack-player"></strong></div>
+        <div id="blackjack-result" role="status" hidden>
+          <strong id="blackjack-outcome"></strong><span id="blackjack-payout"></span><small id="blackjack-profit"></small>
+        </div>
+        <div class="blackjack-score"><span>Dealer</span><strong id="blackjack-dealer"></strong></div>
+      </div>
+      <div id="station-text" role="status"></div>
+      <div id="station-actions"></div>
+    </div>
     <button id="near" class="gold-button seat-prompt" hidden></button>
     <div id="scene-error" class="scene-error" hidden>Die 3D-Ansicht konnte nicht starten. Die Spiele sind über die Spielauswahl erreichbar.</div>
   </section>
@@ -47,6 +59,13 @@
 </main>
 </div>
 <dialog id="dialog"><div id="dialog-body"></div></dialog>
+<dialog id="emote-menu" aria-labelledby="emote-title">
+  <div class="emote-panel">
+    <button class="close" id="close-emotes" aria-label="Emote-Menü schließen">×</button>
+    <h2 class="modal-title" id="emote-title">Emotes</h2>
+    <div id="emote-options"></div>
+  </div>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/app.mjs"></script>
 </body>

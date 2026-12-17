@@ -65,8 +65,10 @@ export function blackjackPayout(bet,player,dealer){
 const settleHand = (s, stood) => {
   const h=s.hand
   if(stood && blackjackValue(h.player)<=21) while(blackjackValue(h.dealer)<17) h.dealer.push(h.deck.pop())
-  finish(s,'blackjack',h.bet,blackjackPayout(h.bet,h.player,h.dealer),
-    {player:h.player,dealer:h.dealer,p:blackjackValue(h.player),d:blackjackValue(h.dealer)})
+  const payout=blackjackPayout(h.bet,h.player,h.dealer)
+  finish(s,'blackjack',h.bet,payout,{
+    player:h.player,dealer:h.dealer,p:blackjackValue(h.player),d:blackjackValue(h.dealer),payout
+  })
   s.hand=null
 }
 export function gameAction(s, data, room) {

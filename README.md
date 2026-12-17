@@ -2,6 +2,8 @@
 
 Begehbares First-Person-Casino mit virtuellen Chips. Spiele gemeinsam Blackjack und Roulette, probiere die Spielautomaten aus oder besuche die Bar.
 
+[Aktuelle Spielversion öffnen](https://velvet-royale-casino.amber-cat-8288.chatgpt.site/)
+
 ## Lokal starten
 
 Du brauchst Node.js ab Version 22.13.
@@ -12,11 +14,13 @@ npm start
 
 Öffne anschließend [localhost:8787](http://localhost:8787). Die Spielstände liegen in einer lokalen SQLite-Datenbank in `data/`.
 
-Mit WASD läufst du, mit E setzt du dich oder stehst auf. An den Blackjack- und Roulette-Tischen schaltet T zwischen Sitzblick und Draufsicht um. Über **Gruppe** erstellst du einen Raum oder trittst mit einem Code bei. Alle Spieler einer Gruppe müssen dieselbe Server-URL aufrufen.
+Mit WASD läufst du und mit der Leertaste springst du. Mit E setzt du dich oder stehst auf. An Blackjack- und Roulette-Tischen wechselt T zwischen Sitzblick und Draufsicht. B öffnet das Emote-Menü und Z startet die Zigarettenanimation. Über **Gruppe** erstellst du einen Raum oder trittst mit einem Code bei. Alle Spieler einer Gruppe müssen dieselbe Server-URL aufrufen.
 
-## Änderungen festhalten
+## Projekt aktuell halten
 
-Halte jede Projektänderung in einem Git-Commit fest. Prüfe zuerst die geänderten Dateien und beschreibe im Commit kurz, was sich geändert hat.
+1. Prüfe jede Änderung und halte sie in einem Git-Commit fest. Das gilt auch für README und Konfiguration.
+2. Pushe jeden Commit, damit der aktuelle Quellstand auf GitHub verfügbar ist.
+3. Veröffentliche den neuen Stand auf der Spielseite und prüfe, dass der [Spiellink](https://velvet-royale-casino.amber-cat-8288.chatgpt.site/) die aktuelle Version lädt. Wenn sich die Adresse ändert, aktualisiere auch die Links in dieser README.
 
 ## Build
 

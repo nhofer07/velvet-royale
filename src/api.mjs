@@ -1,5 +1,5 @@
 import {sharedBlackjack} from './shared-blackjack.mjs'
-import {wheelMs} from '../public/effects.mjs'
+import {wheelMs,gestureDuration,validEmote} from '../public/effects.mjs'
 import {newState,token,invite,collect,gameAction,visibleState,roundNumber,roundMs,wheel,reds} from './games.mjs'
 
 const week=7*24*3600
@@ -208,15 +208,18 @@ export async function api(req,db,hosted=false) {
     const now=Date.now()
     const sample=(v,min,max)=>Math.round(bound(v,min,max)*100)/100
     const x=sample(data.x,-10.56,10.56), z=sample(data.z,-6.05,7.25)
-    const heading=sample(data.heading,-Math.PI,Math.PI), moving=Number(data.moving===true)
-    const upsert=db.prepare(`INSERT INTO presence(profile,room,name,x,z,at,heading,moving)
-      SELECT id,room,name,?,?,?,?,? FROM profiles WHERE id=? AND room=?
+    const heading=sample(data.heading,-Math.PI,Math.PI), moving=Number(data.moving===true), jump=sample(data.jump,0,.78)
+    const emote=validEmote(data.emote)?JSON.stringify({name:data.emote.name,id:data.emote.id,at:now}):null
+    const newEmote=`excluded.emote IS NOT NULL AND coalesce(json_extract(presence.emote,'$.id'),'')<>json_extract(excluded.emote,'$.id')`
+    const upsert=db.prepare(`INSERT INTO presence(profile,room,name,x,z,at,heading,moving,emote,jump)
+      SELECT id,room,name,?,?,?,?,?,?,? FROM profiles WHERE id=? AND room=?
       ON CONFLICT(profile) DO UPDATE SET room=excluded.room,name=excluded.name,
-        x=excluded.x,z=excluded.z,at=excluded.at,heading=excluded.heading,moving=excluded.moving
+        x=excluded.x,z=excluded.z,at=excluded.at,heading=excluded.heading,moving=excluded.moving,jump=excluded.jump,
+        emote=CASE WHEN ${newEmote} OR presence.room<>excluded.room THEN excluded.emote ELSE presence.emote END
       WHERE presence.at<=excluded.at AND (presence.room<>excluded.room OR presence.name<>excluded.name
         OR presence.x<>excluded.x OR presence.z<>excluded.z OR presence.heading<>excluded.heading
-        OR presence.moving<>excluded.moving OR presence.at<excluded.at-3000)`).bind(x,z,now,heading,moving,profile.id,profile.room)
-    const peers=db.prepare(`SELECT p.profile AS id,p.name,p.x,p.z,p.heading,p.moving,p.at,s.seat,
+        OR presence.moving<>excluded.moving OR presence.jump<>excluded.jump OR presence.at<excluded.at-3000 OR (${newEmote}))`).bind(x,z,now,heading,moving,emote,jump,profile.id,profile.room)
+    const peers=db.prepare(`SELECT p.profile AS id,p.name,p.x,p.z,p.heading,p.moving,p.at,s.seat,p.emote,p.jump,
         CASE WHEN s.seat LIKE 'slots-%' AND json_extract(pr.state,'$.last.game')='slots'
           AND json_extract(pr.state,'$.last.at')>? THEN json_extract(pr.state,'$.last') END AS slotResult
       FROM presence p LEFT JOIN room_seats s ON s.room=p.room AND s.profile=p.profile AND s.at>?
@@ -233,9 +236,11 @@ export async function api(req,db,hosted=false) {
     const signals=results[playerIndex+1]?.results
     const yourSeat=result.results.find(p=>p.id===profile.id)?.seat??null
     const players=result.results.filter(p=>p.id!==profile.id).map(player=>{
-      const {slotResult,...identity}=player
+      const {slotResult,emote:record,...identity}=player
       const slot=slotResult?JSON.parse(slotResult):null
-      return {...identity,slotResult:slot?{at:slot.at,reels:slot.reels,variant:slot.variant,stops:slot.stops,wins:slot.wins,age:now-slot.at}:null}
+      const action=record?JSON.parse(record):null
+      const gesture=action&&now-action.at<gestureDuration(action.name)?{id:action.id,name:action.name,age:Math.max(0,now-action.at)}:null
+      return {...identity,emote:gesture,slotResult:slot?{at:slot.at,reels:slot.reels,variant:slot.variant,stops:slot.stops,wins:slot.wins,age:now-slot.at}:null}
     })
     const marked=JSON.parse(profile.state).blackjackRoom
     let blackjack={}, owner=profile

@@ -1,8 +1,9 @@
 import {roomRealtime} from '/realtime.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,roundMs,wheelMs,reelMs,seats,drinks,mod,clamp,denominations,feltFields,cabinetGames,defaultCabinetGame} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,roundMs,wheelMs,reelMs,seats,drinks,mod,clamp,denominations,feltFields,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
 
 const $=(id)=>document.getElementById(id)
-const dialog=$('dialog'), body=$('dialog-body')
+const dialog=$('dialog'), body=$('dialog-body'), emoteMenu=$('emote-menu')
+let localEmote=null
 const names={slots:'Slots',roulette:'Roulette',blackjack:'Blackjack',bar:'Velvet Bar'}
 const choices=denominations
 const num=new Intl.NumberFormat('de-AT')
@@ -10,7 +11,7 @@ const inviteCode=new URLSearchParams(location.search).get('join')?.trim().toUppe
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const initial={chips:1000,rounds:0,wins:0,resets:0,hand:null,pending:null,last:null}
 let state=initial, profile=null, room=null, players=[], nowOffset=0, world=null
-let position={x:0,z:4.52,heading:Math.PI,moving:false}
+let position={x:0,z:4.52,heading:Math.PI,moving:false,jump:0}
 let current=null, bet=25, color='red', busy=false, revision=0, rendered=null, audio=null
 let seat=null, nearest=null, tableRound=null, wheelView=null, slotsView=null, draft=[], recentBets=[]
 let blackjackTable=null, rouletteWindow=null
@@ -72,7 +73,7 @@ function sync(data){
   if(typeof data.serverTime==='number') nowOffset=data.serverTime+(data.transit??0)-Date.now()
   if(old!==room){
     players=[];tableRound=null;wheelView=null;slotsView=null
-    blackjackTable=null;rouletteWindow=null
+    blackjackTable=null;rouletteWindow=null;localEmote=null
     realtime?.close();realtime=null
     if(room&&profile&&typeof RTCPeerConnection==='function'){
       realtime=roomRealtime(profile.id,signal=>api('signal',signal),
@@ -147,6 +148,7 @@ function open(page){
   if(page==='profile') profileMode=profile?.guest?'upgrade':'register'
   dialog.classList.toggle('game-dock',station&&Boolean(world))
   document.body.classList.toggle('at-station',station&&Boolean(seat))
+  document.body.classList.toggle('blackjack-console',page==='blackjack'&&Boolean(seat))
   if(!station) world?.releaseLook()
   if(page==='blackjack') updateBlackjackView()
   rendered=null
@@ -156,7 +158,7 @@ function open(page){
 function dismiss(){
   current=null;err='';info='';rendered=null
   dialog.close()
-  document.body.classList.remove('at-station')
+  document.body.classList.remove('at-station','blackjack-console')
   $('station-hud').hidden=true
   updateSeatPrompt()
 }
@@ -166,13 +168,51 @@ $('open-room').onclick=$('group-tile').onclick=()=>open('room')
 $('open-profile').onclick=()=>open('profile')
 for(const b of document.querySelectorAll('[data-open]')) b.onclick=()=>navigate(b.dataset.open,b.dataset.chair)
 $('near').onclick=()=>void seatAction(seat??nearest)
+function toggleEmotes(){
+  if(emoteMenu.open){emoteMenu.close();return}
+  if(dialog.open||!world) return
+  world.releaseLook()
+  emoteMenu.showModal()
+}
+$('open-emotes').onclick=toggleEmotes
+$('close-emotes').onclick=()=>emoteMenu.close()
+function startEmote(name){
+  if(currentEmote()?.name==='smoke') return
+  localEmote={name,id:crypto.randomUUID(),started:performance.now()}
+  world?.playEmote(localEmote)
+  realtime?.motion(position,localEmote)
+  if(emotes[name].feedback) showToast(emotes[name].feedback)
+  if(room){clearTimeout(pollTimer);pollTimer=setTimeout(poll,0)}
+}
+$('emote-options').innerHTML=Object.entries(emotes).filter(([name])=>name!=='smoke').map(([name,emote])=>
+  `<button class="second-button" type="button" value="${name}"><span aria-hidden="true">${emote.icon}</span>${emote.label}</button>`).join('')
+$('emote-options').addEventListener('click',event=>{
+  const button=event.target.closest('button')
+  if(!button||!Object.hasOwn(emotes,button.value)) return
+  emoteMenu.close()
+  startEmote(button.value)
+})
+window.addEventListener('keydown',event=>{
+  const key=event.key.toLowerCase()
+  if(!['b','z'].includes(key)||event.repeat||event.altKey||event.metaKey||event.ctrlKey||
+    event.target instanceof HTMLElement&&event.target.closest('input,textarea,[contenteditable="true"]')) return
+  if(key==='b'){event.preventDefault();toggleEmotes()}
+  else if(world&&!dialog.open&&!emoteMenu.open){
+    event.preventDefault()
+    if(document.body.classList.contains('table-overhead')) world.toggleTableView()
+    startEmote('smoke')
+  }
+})
+function currentEmote(){
+  return localEmote&&performance.now()-localEmote.started<gestureDuration(localEmote.name)?localEmote:null
+}
 function toggleTableView(){
   if(!['roulette','blackjack'].includes(seats[seat]?.game)) return
   world?.toggleTableView()
 }
 $('table-recenter').onclick=toggleTableView
 window.addEventListener('keydown',e=>{
-  if(e.key.toLowerCase()!=='t'||e.repeat||dialog.open||e.target instanceof HTMLElement&&e.target.closest('input,textarea')) return
+  if(e.key.toLowerCase()!=='t'||e.repeat||dialog.open||emoteMenu.open||e.target instanceof HTMLElement&&e.target.closest('input,textarea')) return
   if(['roulette','blackjack'].includes(seats[seat]?.game)){e.preventDefault();toggleTableView()}
 })
 function navigate(game,chair){
@@ -330,16 +370,44 @@ function updateBlackjackView(){
   world?.showSharedBlackjack(shared?blackjackTable:null,shared)
   if(!shared) world?.showBlackjack(state.hand,state.last)
 }
-function describeBlackjack(){
+function blackjackDisplay(){
+  if(!groupBlackjack()){
+    if(state.hand) return {total:state.hand.p,status:'Du bist dran · Ziehen oder Halten'}
+    const last=state.last
+    if(last?.game==='blackjack'&&!last.tableRound)
+      return {total:last.p,dealer:last.d,result:last,status:'Klicke auf Geben für die nächste Runde.'}
+    return {status:`Chip ${bet} · Klicke auf Geben.`}
+  }
   const table=blackjackTable
-  if(!table||table.phase==='settled'&&Date.now()+nowOffset>=table.endsAt) return `Chip ${bet} · Klicke auf Setzen, um die Runde zu öffnen.`
+  if(!table) return {status:`Chip ${bet} · Klicke auf Setzen, um die Runde zu öffnen.`}
   const own=table.players.find(p=>p.id===profile?.id)
   const turn=table.players.find(p=>p.id===table.turn)
-  if(table.phase==='betting') return own?`${own.bet} Chips gesetzt · ${table.players.length} in der Runde`:`Chip ${bet} · ${table.players.length} haben gesetzt · Klick auf Setzen`
-  if(table.phase==='turn') return turn?.id===profile?.id?`Du bist dran · ${own.total} Punkte · Ziehen oder Halten`:
-    `${turn?.name??'Mitspieler'} ist dran${own?` · Deine Hand: ${own.total}`:''}`
-  if(table.phase==='dealer') return 'Der Dealer deckt auf und spielt seine Hand.'
-  return own?`Du ${own.total} · Dealer ${table.dealerTotal} · ${resultText(own)}`:'Runde beendet · Einsätze sind ausgewertet.'
+  const display={total:own?.total,dealer:table.dealerTotal}
+  if(table.phase==='betting')
+    return {...display,status:own?`${own.bet} Chips gesetzt · ${table.players.length} in der Runde`:`Chip ${bet} · Klicke auf Setzen.`}
+  if(table.phase==='turn')
+    return {...display,status:turn?.id===profile?.id?'Du bist dran · Ziehen oder Halten':`${turn?.name??'Mitspieler'} ist dran.`}
+  if(table.phase==='dealer') return {...display,status:'Der Dealer spielt seine Hand.'}
+  return {...display,result:own,status:own?'':'Runde beendet · Klicke auf Setzen, sobald die nächste Runde öffnet.'}
+}
+function paintBlackjackScore(display){
+  const board=$('blackjack-board'), result=$('blackjack-result')
+  const own=display?.total, dealer=display?.dealer, outcome=display?.result
+  board.hidden=!Number.isFinite(own)&&!Number.isFinite(dealer)&&!outcome
+  if(board.hidden) return
+  const won=outcome?.net>0
+  const natural=won&&own===21&&(outcome.cards??outcome.player)?.length===2
+  const amount=outcome?.payout??(outcome?.bet!=null?outcome.bet+outcome.net:won?outcome.net*(natural?5/3:2):null)
+  const text=(id,value)=>{const el=$(id);if(el.textContent!==value) el.textContent=value}
+  text('blackjack-player',Number.isFinite(own)?String(own):'–')
+  text('blackjack-dealer',Number.isFinite(dealer)?String(dealer):'–')
+  result.hidden=!outcome
+  board.classList.toggle('has-result',Boolean(outcome))
+  if(!outcome) return
+  board.dataset.outcome=won?'win':outcome.net<0?'loss':'push'
+  text('blackjack-outcome',won?(natural?'Blackjack!':'Gewonnen'):outcome.net<0?'Verloren':'Gleichstand')
+  text('blackjack-payout',won||outcome.net===0&&amount!=null?`${num.format(amount)} Chips ausgezahlt`:outcome.net<0?`−${num.format(-outcome.net)} Chips`:'Einsatz zurück')
+  text('blackjack-profit',won?`+${num.format(outcome.net)} Chips Gewinn`:'')
 }
 function roulettePhase(){
   const time=Date.now()+nowOffset
@@ -376,10 +444,12 @@ function physicalHUD(){
   const game=current
   const result=state.last?.game===game?state.last:null
   const busyRoll=running(game)
+  const blackjack=game==='blackjack'?blackjackDisplay():null
+  paintBlackjackScore(blackjack)
   const hud=$('station-hud'), speaker=$('station-speaker'), status=$('station-text'), actions=$('station-actions')
   hud.hidden=false
   speaker.textContent=game==='bar'?'Barkeeper':game==='slots'?slotTitle():names[game]
-  status.hidden=false;status.classList.toggle('error',Boolean(err))
+  status.classList.toggle('error',Boolean(err))
   let text='',buttons=''
   if(game==='bar'){
     text='Was darf’s sein?'
@@ -401,9 +471,7 @@ function physicalHUD(){
       buttons=choices.map(b=>`<button data-station="bet" value="${b}" aria-pressed="${bet===b}" ${busyRoll||state.chips<b?'disabled':''}> ${b}</button>`).join('')
     }
   }
-  if(game==='blackjack'){
-    text=groupBlackjack()?describeBlackjack():state.hand?`Deine Hand · ${state.hand.p} · Klick auf Ziehen oder Halten`:result?`Du ${result.p} · Dealer ${result.d} · ${resultText(result)}`:`Chip ${bet} · Klicke auf einen Chip und dann auf Geben`
-  }
+  if(blackjack) text=blackjack.status
   if(game==='roulette'){
     const amount=wagered(room?(state.pending?.bets??[]):draft)
     const resultLine=!busyRoll&&wheelView&&(!state.pending)?` · ${wheelView.number}${result?' · '+resultText(result):''}`:''
@@ -413,6 +481,7 @@ function physicalHUD(){
   if((game==='bar'||game==='slots')&&state.chips<10&&!state.hand&&!state.pending&&!state.freeVault?.remaining)
     buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
   const next=err||info||text
+  status.hidden=!next
   if(status.textContent!==next) status.textContent=next
   if(actions.dataset.snapshot!==buttons){actions.dataset.snapshot=buttons;actions.innerHTML=buttons}
   updateStationTimer()
@@ -672,7 +741,7 @@ async function poll(){
   const started=now(), epoch=revision, sentSeat=seat
   try{
     if(profile&&!busy&&(room||state.pending)){
-      const packet=await (room?api('presence',{...position,seat,tableRound,rtc:Boolean(realtime),blackjack:seats[seat]?.game==='blackjack'}):api('me'))
+      const packet=await (room?api('presence',{...position,seat,tableRound,emote:currentEmote(),rtc:Boolean(realtime),blackjack:seats[seat]?.game==='blackjack'}):api('me'))
       if(epoch===revision && !busy){
         const previousWheel=wheelView, previousBlackjack=blackjackTable
         sync(packet)
@@ -713,6 +782,12 @@ import('/world.mjs').then(({createWorld})=>{
     onNear:id=>{nearest=id;updateSeatPrompt()},
     onSeatKey:id=>void seatAction(id),
     onTableAction:worldAction,
+    onSmoke:stage=>{
+      const label=$('smoke-status')
+      const text=stage===0?'Zigarette anzünden':stage>0?`Zug ${stage} von 3`:''
+      if(label.textContent!==text) label.textContent=text
+      label.hidden=!text
+    },
     onView:top=>{
       const control=$('table-recenter')
       control.textContent=top?'Sitzblick (T)':'Tischblick (T)'
@@ -722,9 +797,9 @@ import('/world.mjs').then(({createWorld})=>{
     onLook:(locked,sitting)=>{
       $('look-hint').textContent=sitting?'Klick · Bedienen / Ziehen · Umschauen':locked?'Esc · Maus freigeben':'Klick oder Ziehen · Umschauen'
     },
-    onPosition:(x,z,heading,moving)=>{
-      position.x=x;position.z=z;position.heading=heading;position.moving=moving
-      realtime?.motion(position)
+    onPosition:(x,z,heading,moving,jump)=>{
+      position.x=x;position.z=z;position.heading=heading;position.moving=moving;position.jump=jump
+      realtime?.motion(position,currentEmote())
     }
   })
   world.setIdentity(profile,room,Boolean(room))

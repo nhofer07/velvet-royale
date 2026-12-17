@@ -1,5 +1,5 @@
 import * as T from '/three.module.min.js'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,denominations,feltFields,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,denominations,feltFields,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,emotes,validEmote,smokePuffs} from '/effects.mjs'
 
 export const stations={
   slots:{name:'Slots', x:-6.15,z:-2.3, label:2.72,color:'#f498c9'},
@@ -7,7 +7,7 @@ export const stations={
   blackjack:{name:'Blackjack',x:6.25,z:-2.1,label:2.22,color:'#8ee4be'},
   bar:{name:'Bar',x:-7.65,z:4.71,label:2.32,color:'#e9a978'}
 }
-export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction,onLook,onView,onPosition}) {
+export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction,onLook,onView,onSmoke,onPosition}) {
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.65))
   renderer.toneMapping=T.ACESFilmicToneMapping
@@ -29,6 +29,9 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   const signal=new T.Vector3()
   let wheelSpin=null
   let viewYaw=Math.PI, viewPitch=-.045, buzz=null
+  let jumpStarted=null
+  const jumpMs=650
+  const jumpHeight=.78
   let pointerStart=null, dragged=false
   const touch=matchMedia('(pointer: coarse)')
   const wagerMeshes=new Map(), trays=new Map()
@@ -300,34 +303,46 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     seat(slotStage,i*1.72,1.03,aubergine)
   }
   const labelCache=new Map()
-  const engraving=(label,color='#ffeac7')=>{
-    const key=label+'|'+color
+  const engraving=(label,color='#ffeac7',ratio=2)=>{
+    const key=label+'|'+color+'|'+ratio.toFixed(3)
     if(!labelCache.has(key)){
-      const map=canvasTexture(192,96,(ctx,w,h)=>{
+      const longest=384
+      const w=Math.round(longest*Math.min(ratio,1))
+      const h=Math.round(longest/Math.max(ratio,1))
+      const map=canvasTexture(w,h,(ctx,width,height)=>{
         ctx.textAlign='center';ctx.textBaseline='middle'
-        ctx.font=`bold ${label.length>5?38:63}px Georgia`
-        ctx.fillStyle=color;ctx.fillText(label,w/2,h/2+1,w-13)
+        const family='system-ui, sans-serif'
+        const target=Math.min(height*.59,width*.81)
+        ctx.font=`800 ${target}px ${family}`
+        const fitted=target*Math.min(1,width*.88/ctx.measureText(label).width)
+        ctx.font=`800 ${fitted}px ${family}`
+        ctx.fillStyle=color
+        ctx.fillText(label,width/2,height*.515)
       })
       labelCache.set(key,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}))
     }
     return labelCache.get(key)
   }
   const flatLabel=(p,label,w,d,x,y,z,color)=>{
-    const o=mesh(p,new T.PlaneGeometry(w,d),engraving(label,color),x,y,z)
+    const o=mesh(p,new T.PlaneGeometry(w,d),engraving(label,color,w/d),x,y,z)
     o.rotation.x=-Math.PI/2
     return o
   }
   const moneyMaterials=[white,rouletteRed,teal,black,mat(0xaf68a0,.25,.5)]
-  function chip(p,value,x,y,z,size=.077){
+  const chipFace=mat(0x21172d,.06,.65)
+  function chip(p,value,x,y,z,size=.077,face=true){
     const material=moneyMaterials[denominations.indexOf(value)]??pale
     cyl(p,size,size,.019,x,y,z,material,24)
-    tor(p,size*.83,.004,x,y+.01,z,pale)
+    if(face){
+      cyl(p,size*.81,size*.81,.003,x,y+.010,z,chipFace,26)
+      tor(p,size*.84,.004,x,y+.011,z,pale)
+      flatLabel(p,String(value),size*1.52,size*1.42,x,y+.012,z,'#fff2d6')
+    }
     for(let i=0;i<6;i++){
       const a=i*tau/6
       const mark=box(p,size*.223,.018,size*.124,x+Math.sin(a)*size*.93,y,z+Math.cos(a)*size*.93,white)
       mark.rotation.y=a
     }
-    flatLabel(p,String(value),size*1.41,size*1.35,x,y+.011,z,value===10?'#3e2755':'#fff4cd')
   }
   function cabinetInk(lines,color,ratio=2){
     const key=JSON.stringify([lines,color,ratio])
@@ -415,25 +430,26 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   sphere(wheel,.054,0,.443,0,amber)
   const ball=sphere(wheel,.04,0,.218,.545,white)
   ball.visible=false
-  const grid=group(rouletteTable,.77,.95,-.13)
+  const grid=group(rouletteTable,.81,.95,-.13)
   const fieldPositions={}
-  const fieldMaterials={red:rouletteRed,black,zero:teal,green:felt}
+  const fieldMaterials={red:mat(0x802134,.12,.8),black:mat(0x201c2b,.1,.79),zero:mat(0x1b684e,.1,.8),green:mat(0x245044,.06,.83)}
   function fieldTile(id,x,z,w,d){
     const {label,kind}=feltFields[id]
     fieldPositions[id]={x,z}
     box(grid,w,.012,d,x,.005,z,brass)
     box(grid,w-.013,.012,d-.013,x,.012,z,fieldMaterials[kind])
-    flatLabel(grid,label,w-.014,d*.76,x,.020,z)
+    const labelDepth=id==='zero' ? .163 : d*.87
+    flatLabel(grid,label,w-.017,labelDepth,x,.020,z,'#fff1d2')
     actionBox(grid,'roulette',id,x,.025,z,w,.027,d)
   }
   for(let col=0;col<12;col++) for(let row=0;row<3;row++){
     const n=col*3+3-row
-    fieldTile('n:'+n,(col-5.5)*.135,(row-1)*.172,.135,.172)
+    fieldTile('n:'+n,(col-5.5)*.147,(row-1)*.172,.147,.172)
   }
-  fieldTile('zero',-.889,0,.151,.516)
-  for(let row=0;row<3;row++) fieldTile('column:'+(3-row),.893,(row-1)*.172,.163,.172)
-  for(let n=1;n<4;n++) fieldTile('dozen:'+n,(n-2)*.54,.344,.54,.164)
-  ;['low','even','red','black','odd','high'].forEach((id,i)=>fieldTile(id,(i-2.5)*.27,.514,.27,.162))
+  fieldTile('zero',-.956,0,.147,.516)
+  for(let row=0;row<3;row++) fieldTile('column:'+(3-row),.961,(row-1)*.172,.16,.172)
+  for(let n=1;n<4;n++) fieldTile('dozen:'+n,(n-2)*.588,.344,.588,.164)
+  ;['low','even','red','black','odd','high'].forEach((id,i)=>fieldTile(id,(i-2.5)*.294,.514,.294,.162))
   const rouletteOpen=group(rouletteTable,-1.03,1.08,.03)
   actionBox(rouletteOpen,'roulette','spin',0,.19,0,1.46,.36,1.43)
   for(const x of [-1.18,0,1.18]) seat(rouletteStage,x,1.27,purple)
@@ -443,7 +459,8 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   const btable=cyl(bj,2.05,2.0,.25,0,.77,0,black);btable.scale.z=.59
   const btrim=cyl(bj,2.08,2.08,.047,0,.905,0,pale);btrim.scale.z=.59
   const bfelt=cyl(bj,1.98,1.98,.045,0,.925,0,felt);bfelt.scale.z=.56
-  const feltArt=sign(bj,'BLACKJACK','DEALER STANDS ON 17','#e6b98d',0,.95,.19,2.75,.59);feltArt.rotation.x=-Math.PI/2
+  const feltArt=sign(bj,'BLACKJACK','DEALER STANDS ON 17','#e6b98d',-1.08,.95,-.36,1.56,.36)
+  feltArt.rotation.x=-Math.PI/2
   for(const x of [-1.12,0,1.12]){
     const bet=group(bj,x,.96,.47)
     ring(bet,.19,.15,0,pale)
@@ -452,19 +469,19 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   for(const [id,spot] of Object.entries(seats)){
     if(!['roulette','blackjack'].includes(spot.game)) continue
     const y=spot.game==='roulette'?1.145:1.142
-    const tray=group(scene,spot.x,y,spot.z-(spot.game==='roulette'?.28:.34))
+    const tray=group(scene,spot.x,y,spot.z-(spot.game==='roulette'?.34:.40))
     tray.visible=false
-    box(tray,1.01,.026,.186,0,0,0,brass)
-    box(tray,.991,.024,.166,0,.009,0,black)
+    box(tray,1.12,.026,.217,0,0,0,brass)
+    box(tray,1.10,.024,.197,0,.009,0,black)
     const rings=new Map()
     for(const [index,value] of denominations.entries()){
-      const x=(index-2)*.189
-      const rim=tor(tray,.085,.008,x,.031,0,amber)
+      const x=(index-2)*.211
+      const rim=tor(tray,.098,.008,x,.031,0,amber)
       rim.visible=value===chipSelection
       rings.set(value,rim)
-      for(let layer=0;layer<=index%3+1;layer++) chip(tray,value,x,.036+layer*.017,0,.069)
       const layers=index%3+1
-      const hit=cyl(tray,.075,.075,.03+layers*.017,x,.041+layers*.0085,0,clickMat,18)
+      for(let layer=0;layer<=layers;layer++) chip(tray,value,x,.036+layer*.019,0,.085,layer===layers)
+      const hit=cyl(tray,.091,.091,.03+layers*.019,x,.041+layers*.0095,0,clickMat,20)
       hit.userData={chair:id,game:spot.game,action:'chip:'+value}
       tableActions.push(hit)
     }
@@ -475,13 +492,20 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   let sharedBJ=null, sharedBJMode=false
   const cardFace=number=>{
     if(!cardMaterials.has(number)){
-      const tx=canvasTexture(96,128,(c,w,h)=>{
-        c.fillStyle=number===null?'#733a60':'#f7e6cb';c.fillRect(0,0,w,h)
-        c.strokeStyle=number===null?'#e4b789':'#95734e';c.lineWidth=4;c.strokeRect(5,5,w-10,h-10)
-        const suit=number===null?'♠':cardSuits[Math.floor(number/13)]
-        c.fillStyle=number===null?'#f3d09e':['♥','♦'].includes(suit)?'#a72541':'#271d2d'
-        c.font='bold 34px Georgia';c.textAlign='center'
-        c.fillText(number===null?'✦':cardRanks[number%13],w/2,53);c.fillText(suit,w/2,100)
+      const tx=canvasTexture(144,200,(c,w,h)=>{
+        const covered=number===null
+        c.fillStyle=covered?'#673452':'#fff4df';c.fillRect(0,0,w,h)
+        c.strokeStyle=covered?'#efba84':'#a7885d';c.lineWidth=3;c.strokeRect(6,6,w-12,h-12)
+        c.fillStyle=covered?'#f6d29b':'#261827'
+        if(covered){
+          c.textAlign='center';c.font='bold 64px Georgia';c.fillText('✦',w/2,120)
+          return
+        }
+        const suit=cardSuits[Math.floor(number/13)], rank=cardRanks[number%13]
+        if(['♥','♦'].includes(suit)) c.fillStyle='#aa233d'
+        c.font='900 41px system-ui, sans-serif';c.fillText(rank,14,53)
+        c.font='bold 75px Georgia';c.textAlign='center';c.fillText(suit,w/2,130)
+        c.save();c.translate(w,h);c.rotate(Math.PI);c.textAlign='left';c.font='900 41px system-ui, sans-serif';c.fillText(rank,14,53);c.restore()
       })
       cardMaterials.set(number,new T.MeshBasicMaterial({map:tx}))
     }
@@ -491,8 +515,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   for(const [index,[action,label]] of Object.entries([['deal','GEBEN'],['hit','ZIEHEN'],['stand','HALTEN']])){
     const x=(+index-1)*.48
     const buttonTop=box(bj,.44,.028,.18,x,.96,.16,(action==='stand'?aubergine:base).clone())
-    const marker=sign(bj,label,'','#ffe1a3',x,.978,.17,.52,.163)
-    marker.rotation.x=-Math.PI/2
+    const marker=flatLabel(bj,label,.42,.144,x,.978,.17,'#ffe1a3')
     blackjackButtons.set(action,{buttonTop,marker})
     actionBox(bj,'blackjack',action,x,1.01,.16,.44,.128,.2)
   }
@@ -531,7 +554,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     const o=group(scene,x,0,z)
     const cloth=mat(color,.18,.48)
     const skin=mat(other?0xd4a08c:0xedb99e,.01,.59)
-    shade(o,0,.06,1.12,.82)
+    const footShadow=shade(o,0,.06,1.12,.82)
     const circle=tor(o,.39,.016,0,.032,0,other?mint:amber)
     const body=group(o,0,0,0)
     const legs=[], arms=[]
@@ -565,7 +588,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       cyl(body,.104,.116,.135,0,1.105,0,black,18)
       cyl(body,.115,.118,.023,0,1.058,0,pale,18)
     }
-    return {o,body,circle,legs,arms}
+    return {o,body,circle,legs,arms,footShadow}
   }
   const blackjackDealer=avatar(6.23,-3.28,0x197e67,false,true)
   const rouletteDealer=avatar(-1.07,-4.60,0x925941,false,true)
@@ -578,6 +601,112 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   }
   const player=avatar(0,4.52,0xa14675)
   player.o.visible=false
+  const tobacco=mat(0xc9894f,.02,.78), paper=mat(0xffefda,.02,.72)
+  const lighterShell=mat(0x337f75,.48,.33)
+  const skinProp=mat(0xd79c83,.03,.62)
+  const sleeve=mat(0xb04777,.12,.58)
+  function cigarette(parent){
+    const piece=group(parent,0,0,0)
+    cyl(piece,.014,.014,.128,-.100,0,0,paper,14).rotation.z=Math.PI/2
+    cyl(piece,.014,.014,.048,-.015,0,0,tobacco,14).rotation.z=Math.PI/2
+    const ember=sphere(piece,.014,-.167,0,0,glow(0xff531e))
+    ember.visible=false
+    return {piece,ember}
+  }
+  function lighter(parent){
+    const piece=group(parent,0,0,0)
+    box(piece,.056,.091,.032,0,0,0,lighterShell)
+    box(piece,.056,.023,.032,0,.05,0,brass)
+    const wheel=cyl(piece,.013,.013,.026,.008,.069,0,black,13)
+    wheel.rotation.x=Math.PI/2
+    const flame=group(piece,-.012,.094,0)
+    const outer=mesh(flame,new T.ConeGeometry(.019,.065,14),glow(0xff8627),0,.005,0)
+    sphere(flame,.013,0,-.013,0,glow(0xffe6a3))
+    outer.rotation.z=-.12
+    flame.visible=false
+    return {piece,flame}
+  }
+  const firstHands=group(camera,0,0,0)
+  firstHands.visible=false
+  scene.add(camera)
+  function handProp(side){
+    const part=group(firstHands,0,0,0)
+    const forearm=cyl(part,.054,.084,.25,side*.084,-.103,.067,sleeve,16)
+    forearm.rotation.set(.46,0,side*.49)
+    const palm=sphere(part,.056,0,0,0,skinProp)
+    palm.scale.set(1.05,.71,.83)
+    for(let i=0;i<4;i++){
+      const finger=cyl(part,.013,.016,.063,(i-1.6)*.022,.032,-.014-(i%2)*.007,skinProp,10)
+      finger.rotation.x=.52
+    }
+    const thumb=cyl(part,.015,.017,.056,side*-.046,-.002,-.018,skinProp,10)
+    thumb.rotation.z=side*-.78
+    return part
+  }
+  const leftHand=handProp(-1), rightHand=handProp(1)
+  const firstSmoke=cigarette(rightHand)
+  firstSmoke.piece.position.set(-.007,.054,-.032)
+  const firstFlame=lighter(leftHand)
+  firstFlame.piece.position.set(.007,.042,-.030)
+  const smokeTexture=canvasTexture(96,96,(ctx,w,h)=>{
+    const fade=ctx.createRadialGradient(w/2,h/2,1,w/2,h/2,w/2)
+    fade.addColorStop(0,'rgba(249,231,236,.68)')
+    fade.addColorStop(.58,'rgba(213,199,225,.28)')
+    fade.addColorStop(1,'rgba(213,199,225,0)')
+    ctx.fillStyle=fade;ctx.fillRect(0,0,w,h)
+  })
+  const smokeSprites=Array.from({length:6},()=>{
+    const sprite=new T.Sprite(new T.SpriteMaterial({map:smokeTexture,transparent:true,depthWrite:false,opacity:0}))
+    firstHands.add(sprite)
+    return sprite
+  })
+  const litEnd=new T.Vector3(), flameTip=new T.Vector3()
+  let lastSmokeStage=-1
+  function smokingTime(gesture,stamp){
+    return gesture?.name==='smoke'?stamp-gesture.started:Infinity
+  }
+  function smokeIntensity(t){
+    return smokePuffs.reduce((peak,start)=>Math.max(peak,Math.sin(Math.PI*clamp((t-start)/775))),0)
+  }
+  function drawFirstSmoke(t){
+    const active=t>=0&&t<gestureDuration('smoke')
+    firstHands.visible=active&&!tableTop
+    let stage=-1
+    if(active) stage=smokePuffs.filter(start=>t>=start).length
+    if(stage!==lastSmokeStage){lastSmokeStage=stage;onSmoke(stage)}
+    if(!firstHands.visible) return
+    const lift=clamp(t/420)*clamp((gestureDuration('smoke')-t)/530)
+    const lighting=Math.sin(Math.PI*clamp((t-390)/1250))
+    const pull=smokeIntensity(t)
+    const reach=lighting*.78+pull*.88
+    rightHand.position.set(mix(.32,.078,reach),mix(-.44,-.12,lift)*(.99+lighting*.035)+pull*.046,-.64+pull*.16)
+    rightHand.rotation.set(-.17-pull*.22, -.19-pull*.28,.14+reach*.22)
+    const leftLift=lift*clamp((1860-t)/340)
+    leftHand.position.set(mix(-.29,-.06,lighting),mix(-.68,-.168,leftLift)+lighting*.075,-.64+lighting*.04)
+    leftHand.rotation.set(.13,-.29, -.23+lighting*.32)
+    leftHand.visible=t<1880
+    firstFlame.flame.visible=t>=680&&t<1410
+    firstFlame.flame.scale.setScalar(reduce?1:1+Math.sin(t*.071)*.14)
+    const contact=clamp((t-510)/250)*clamp((1590-t)/225)
+    if(contact>0){
+      firstHands.worldToLocal(firstSmoke.ember.getWorldPosition(litEnd))
+      firstHands.worldToLocal(firstFlame.flame.localToWorld(flameTip.set(0,.026,0)))
+      leftHand.position.addScaledVector(litEnd.sub(flameTip),contact)
+    }
+    firstSmoke.ember.visible=t>=1030&&t<7440
+    firstSmoke.ember.scale.setScalar(.77+pull*.30)
+    firstSmoke.piece.scale.x=mix(1,.70,stage/3)
+    const exhale=smokePuffs.find(start=>t>=start+520&&t<start+1660)
+    smokeSprites.forEach((sprite,index)=>{
+      const progress=exhale==null?-1:(t-exhale-520-index*92)/790
+      sprite.visible=progress>=0&&progress<1
+      if(!sprite.visible) return
+      const spread=.066+progress*.21
+      sprite.position.set(-.13-progress*.19+index*.019,-.105+progress*.21,-.37-progress*.24)
+      sprite.scale.set(spread,spread*1.17,1)
+      sprite.material.opacity=Math.sin(progress*Math.PI)*.44
+    })
+  }
   const accentLights=[[-6,-2.3,0xf06abd],[0,-3.85,0xf2a452],[6,-2.2,0x6fd4aa]]
   for(const [x,z,c] of accentLights) lamp(scene,x,2.8,z+.5,c,12,9)
   for(const [x,z] of [[-9.6,2.5],[9.6,2.5],[-10.15,-5.7],[10.15,-5.7]]){
@@ -636,7 +765,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     const spot=seats[seated], station=stations[spot.game]
     if(spot.game==='roulette'||spot.game==='blackjack'){
       const eyeX=spot.x+(station.x-spot.x)*.13, eyeZ=spot.z+tableBack()
-      const trayZ=spot.z-(spot.game==='roulette'?.28:.34)
+      const trayZ=spot.z-(spot.game==='roulette'?.34:.40)
       const points=[[spot.x-.53,trayZ],[spot.x+.53,trayZ]]
       if(spot.game==='roulette') points.push([-1.79,-3.66],[1.76,-3.47])
       else points.push([5.51,-1.84],[6.95,-1.84],[6.23,-3.28])
@@ -655,6 +784,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   window.addEventListener('keydown',e=>{
     if(e.target instanceof HTMLElement && e.target.closest('input,textarea') || modalOpen()) return
     const k=e.key.toLowerCase()
+    if(e.code==='Space'&&!seated&&!(e.target instanceof HTMLElement&&e.target.closest('button,a,select,[contenteditable="true"]'))){
+      e.preventDefault()
+      if(!e.repeat&&jumpStarted===null) jumpStarted=performance.now()
+      return
+    }
     if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(k)){
       e.preventDefault();keys.add(k);destination=null;route=[];guideSeat=null
     }
@@ -712,6 +846,60 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     if(seated&&document.pointerLockElement===canvas) document.exitPointerLock()
     onLook(document.pointerLockElement===canvas&&!seated,Boolean(seated))
   })
+  function acceptEmote(figure,gesture){
+    if(!validEmote(gesture)||figure.emote?.id===gesture.id) return
+    const age=gesture.age??0
+    if(!Number.isFinite(age)||age<0||age>=gestureDuration(gesture.name)) return
+    figure.emote={id:gesture.id,name:gesture.name,started:performance.now()-age}
+  }
+  function emotePose(figure,clock,sitting){
+    const gesture=figure.emote
+    if(!gesture) return ''
+    const smoke=smokingTime(gesture,clock)
+    if(smoke<gestureDuration('smoke')){
+      const [left,right]=figure.arms
+      if(!figure.smokeProps){
+        const cig=cigarette(right), flame=lighter(left)
+        cig.piece.position.set(0,-.315,.026)
+        cig.piece.scale.setScalar(.62)
+        flame.piece.position.set(0,-.335,.015)
+        flame.piece.scale.setScalar(.66)
+        figure.smokeProps={cig,flame}
+      }
+      const {cig,flame}=figure.smokeProps
+      const ignite=Math.sin(Math.PI*clamp((smoke-390)/1250))
+      const pull=smokeIntensity(smoke)
+      right.rotation.x=-.69-ignite*.54-pull*.77
+      right.rotation.z=.16-ignite*.26-pull*.18
+      left.rotation.x=-ignite*1.29
+      left.rotation.z=-.16+ignite*.24
+      cig.piece.visible=true; cig.ember.visible=smoke>=1030
+      flame.piece.visible=smoke<1880; flame.flame.visible=smoke>=680&&smoke<1410
+      return emotes.smoke.icon
+    }
+    if(figure.smokeProps){figure.smokeProps.cig.piece.visible=false;figure.smokeProps.flame.piece.visible=false}
+    const phase=(clock-gesture.started)/gestureDuration(gesture.name)
+    if(phase<0||phase>=1) return ''
+    const lift=Math.sin(Math.PI*phase)
+    const repeat=reduce?0:Math.sin(phase*Math.PI*16)
+    const [left,right]=figure.arms
+    if(gesture.name==='wave'){
+      right.rotation.z=.16+lift*(2.18+.26*repeat)
+      right.rotation.x=-lift*.45
+    }else if(gesture.name==='cheer'){
+      right.rotation.z=.16+lift*(2.49+.08*repeat)
+      left.rotation.z=-right.rotation.z
+      figure.body.position.y+=(1-sitting)*Math.abs(repeat)*lift*.10
+    }else if(gesture.name==='clap'){
+      left.rotation.x=right.rotation.x=-lift*1.6
+      left.rotation.z=.09+lift*(.72+.24*repeat)
+      right.rotation.z=-left.rotation.z
+    }else if(gesture.name==='bow'){
+      figure.body.rotation.x=lift*.85
+      left.rotation.x=right.rotation.x=lift*.18
+    }
+    return emotes[gesture.name].icon
+  }
   const viewPos=new T.Vector3()
   const articulated=(figure,moving,facing,dt,sitting=0)=>{
     const turn=Math.atan2(Math.sin(facing-figure.body.rotation.y),Math.cos(facing-figure.body.rotation.y))
@@ -722,8 +910,13 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       leg.rotation.x=mix(step,-1.47,sitting)
       shin.rotation.x=mix(Math.max(0,-step*.46),1.49,sitting)
       figure.arms[i].rotation.x=mix(-step*.53,-.45,sitting)
+      figure.arms[i].rotation.z=i===0?-.16:.16
     })
+    figure.body.rotation.x=0
     figure.body.position.y=(moving?Math.abs(stride)*.054:0)+sitting*.26
+    figure.footShadow.position.y=.015-figure.o.position.y
+    figure.circle.position.y=.032-figure.o.position.y
+    return emotePose(figure,performance.now(),sitting)
   }
   const project=(el,p)=>{
     viewPos.copy(p).project(activeCamera())
@@ -737,7 +930,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     peer.vx=t>.006&&t<1.3?clamp((p.x-peer.x)/t,-4.45,4.45):0
     peer.vz=t>.006&&t<1.3?clamp((p.z-peer.z)/t,-4.45,4.45):0
     peer.received=stamp
-    Object.assign(peer,{x:p.x,z:p.z,heading:p.heading,moving:p.moving})
+    Object.assign(peer,{x:p.x,z:p.z,heading:p.heading,moving:p.moving,jump:p.jump??0})
   }
   let blackjackView=[[],[]]
   function paintTableCards(){
@@ -781,7 +974,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
         const x=(Number(player.seat.at(-1))-1)*1.1
         const base=group(bj,x,.965,.68)
         const halo=tor(base,.131,.011,0,.008,0,pale.clone())
-        for(let layer=0;layer<3;layer++) chip(base,player.bet,0,.023+layer*.016,0,.061)
+        for(let layer=0;layer<3;layer++) chip(base,player.bet,0,.023+layer*.019,0,.071,layer===2)
         const panel=box(base,.453,.012,.09,0,0,.111,black)
         panel.position.y=.008
         flatLabel(base,player.name,.423,.083,0,.017,.111,'#f8e3bf')
@@ -842,6 +1035,10 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       }
       o.position.x=nx;o.position.z=nz
     }
+    let jumpProgress=jumpStarted===null?1:clamp((now-jumpStarted)/jumpMs)
+    if(seated||jumpProgress>=1){jumpStarted=null;jumpProgress=1}
+    const height=jumpHeight*4*jumpProgress*(1-jumpProgress)
+    o.position.y=height
     const moving=!seated && Math.hypot(o.position.x-previousX,o.position.z-previousZ)>.001
     if(seated){
       const spot=seats[seated]
@@ -858,18 +1055,18 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     if(Math.abs(camera.fov-fov)>.06){
       camera.fov=fov;camera.updateProjectionMatrix()
     }
-    const bob=moving&&!reduce?Math.sin(elapsed*13)*.026:0
+    const bob=moving&&!reduce&&!height?Math.sin(elapsed*13)*.026:0
     const timeLeft=buzz?buzz.until-Date.now():0
     const intox=timeLeft>0&&!reduce?buzz.level*clamp(timeLeft/4200):0
     const roll=Math.sin(elapsed*2.9)*intox*.018
     const yaw=viewYaw+Math.sin(elapsed*2.2)*intox*.012
     const pitch=viewPitch+Math.cos(elapsed*1.8)*intox*.012
     const shift=fullTable?(stations[spot.game].x-spot.x)*.13:0
-    camera.position.set(o.position.x+shift*seatBlend,1.61+lift*seatBlend+bob,o.position.z+back*seatBlend)
+    camera.position.set(o.position.x+shift*seatBlend,1.61+lift*seatBlend+height+bob,o.position.z+back*seatBlend)
     target.set(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch))
     camera.lookAt(target)
     camera.rotateZ(roll)
-    onPosition(o.position.x,o.position.z,Math.atan2(Math.sin(viewYaw),Math.cos(viewYaw)),moving)
+    onPosition(o.position.x,o.position.z,Math.atan2(Math.sin(viewYaw),Math.cos(viewYaw)),moving,height)
     near=null
     let nearest=.97
     if(!seated){
@@ -940,16 +1137,22 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       const prediction=gait ? Math.min((now-peer.received)/1000,.19)*3.1 : 0
       const px=seat?.x??clamp(peer.x+peer.vx*prediction,-10.56,10.56)
       const pz=seat?.z??clamp(peer.z+peer.vz*prediction,-6.05,7.25)
-      if(Math.hypot(px-p.x,pz-p.z)>5) p.set(peer.x,0,peer.z)
+      const py=seat||now-peer.received>900?0:peer.jump??0
+      if(Math.hypot(px-p.x,pz-p.z)>5) p.set(peer.x,py,peer.z)
       p.x=mix(p.x,px,1-Math.exp(-dt*13));p.z=mix(p.z,pz,1-Math.exp(-dt*13))
+      p.y=mix(p.y,py,1-Math.exp(-dt*24))
       peer.sitting=mix(peer.sitting,Number(Boolean(seat)),1-Math.exp(-dt*11))
       peer.circle.visible=!seat
-      articulated(peer,gait,seat?Math.PI:peer.heading,dt,peer.sitting)
+      const gesture=articulated(peer,gait,seat?Math.PI:peer.heading,dt,peer.sitting)
+      const label=gesture?peer.name+' '+gesture:peer.name
+      if(peer.el.textContent!==label) peer.el.textContent=label
+      peer.el.classList.toggle('has-emote',Boolean(gesture))
       if(seated && seat?.game!==seats[seated].game && Math.hypot(p.x-o.position.x,p.z-o.position.z)>4) peer.el.hidden=true
-      else project(peer.el,signal.set(p.x,1.57+peer.sitting*.23,p.z))
+      else project(peer.el,signal.set(p.x,p.y+1.57+peer.sitting*.23,p.z))
     }
     player.o.visible=tableTop
     if(tableTop) articulated(player,false,Math.PI,dt,seatBlend)
+    drawFirstSmoke(smokingTime(player.emote,now))
     renderer.render(scene,activeCamera())
   })
   function walkToStation(game,chair){
@@ -992,7 +1195,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       if(blackjackStake){bj.remove(blackjackStake);blackjackStake=null}
       if(!value||!seated?.startsWith('blackjack')) return
       blackjackStake=group(bj,(Number(seated.at(-1))-1)*1.12,.984,.47)
-      for(let layer=0;layer<3;layer++) chip(blackjackStake,value,0,layer*.018,0,.063)
+      for(let layer=0;layer<3;layer++) chip(blackjackStake,value,0,layer*.019,0,.071,layer===2)
     },
     rouletteChips(bets){
       const groups=Array.isArray(bets)?bets:[]
@@ -1003,12 +1206,12 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
         if(current?.choice===choice&&current.bet===bet) continue
         if(current) grid.remove(current.o)
         const o=group(grid,0,.039,0)
-        chip(o,bet,0,0,0,.051)
+        chip(o,bet,0,0,0,.058)
         const count=groups.slice(0,index).filter(w=>w.choice===choice).length
         const origin=seats[seated]
         wagerMeshes.set(index,{o,choice,bet,at:performance.now(),
           x:target.x+(count%2)*.016,z:target.z+count%3*.009,y:.044+count*.02,
-          originX:(origin?.x??0)-.77,originZ:1.0})
+          originX:(origin?.x??0)-grid.position.x,originZ:1.0})
       }
       for(const [key,record] of wagerMeshes) if(key>=groups.length){grid.remove(record.o);wagerMeshes.delete(key)}
     },
@@ -1062,7 +1265,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     showSharedBlackjack(table,enabled){
       sharedBJMode=enabled
       sharedBJ=table
-      blackjackButtons.get('deal').marker.material=engraving(enabled?'SETZEN':'GEBEN')
+      blackjackButtons.get('deal').marker.material=engraving(enabled?'SETZEN':'GEBEN','#ffe1a3',.42/.144)
       for(const [action,{buttonTop}] of blackjackButtons){
         const enabledNow=!enabled||(action==='deal'?table?.phase!=='turn'&&table?.phase!=='dealer':table?.phase==='turn')
         buttonTop.material.emissive.set(enabledNow?'#5c3158':'#140e18')
@@ -1077,11 +1280,13 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       blackjackView=hand?[hand.player,[...hand.dealer,null]]:[detail?.player??[],detail?.dealer??[]]
       paintTableCards()
     },
+    playEmote(gesture){acceptEmote(player,gesture)},
     movePeer(id,position){
       const peer=peers.get(id)
       if(!peer) return
       peer.rtcAt=performance.now()
       move(peer,position,peer.rtcAt)
+      acceptEmote(peer,position.emote)
     },
     updatePeers(players){
       let cardsChanged=false
@@ -1118,7 +1323,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
           peer.slotAt=p.slotResult.at
         }
         peer.name=p.name;peer.seat=p.seat;peer.at=p.at
-        peer.el.textContent=p.name
+        acceptEmote(peer,p.emote)
       }
       if(cardsChanged) paintTableCards()
       if(guideSeat&&!seated&&players.some(p=>p.seat===guideSeat)){

@@ -80,3 +80,62 @@ dialog{position:fixed;max-height:calc(100dvh - 28px);width:min(94vw,540px);paddi
   .table-overhead .movement{display:none}
   .table-overhead #table-recenter{margin-left:auto}
 }
+
+.station-heading{display:contents}
+.blackjack-console .viewport{--table-console-height:170px}
+.blackjack-console :is(#world,#labels,.scene-vignette,#buzz-effect){bottom:var(--table-console-height)}
+.blackjack-console .viewport::after{
+  content:"";
+  position:absolute;
+  inset:auto 0 0;
+  height:var(--table-console-height);
+  border-top:1px solid #513c4f;
+  background:linear-gradient(180deg,#211927,#17121e);
+  pointer-events:none;
+}
+.blackjack-console #station-hud{
+  inset:calc(100% - var(--table-console-height) + 2px) 7px 47px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  padding:4px;
+  background:none;
+}
+.blackjack-console .station-heading{display:flex;align-items:center;gap:8px;min-height:18px}
+.blackjack-console #station-timer{margin:0;padding:2px 6px;font-size:11px}
+.blackjack-console #station-text{padding:0;font-size:13px;min-height:0}
+#blackjack-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:min(315px,100%);align-items:stretch}
+#blackjack-board.has-result{width:min(490px,100%);grid-template-columns:1fr minmax(0,1.8fr) 1fr}
+.blackjack-score,#blackjack-result{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;padding:5px 6px;border:1px solid #5b4860;border-radius:8px;background:#201826}
+.blackjack-score.own{border-color:#b88b55;background:#332333}
+.blackjack-score span{color:#d8c6db;font-size:11px;font-weight:750;line-height:1.15}
+.blackjack-score strong{font-size:clamp(27px,4vw,37px);font-variant-numeric:tabular-nums;line-height:1.04;color:#f6eadf}
+.blackjack-score.own strong{color:#ffdc9e}
+#blackjack-result strong{font-size:13px;line-height:1.2}
+#blackjack-payout{font-size:clamp(13px,2.4vw,20px);line-height:1.16;font-weight:850;font-variant-numeric:tabular-nums}
+#blackjack-profit{font-size:11px;line-height:1.18}
+#blackjack-profit:empty{display:none}
+#blackjack-board[data-outcome="win"] #blackjack-result{background:#173227;border-color:#629a76;color:#bcf5cf}
+#blackjack-board[data-outcome="loss"] #blackjack-result{background:#33202c;border-color:#86556a;color:#fad3dc}
+@media(max-width:620px){
+  .blackjack-console .viewport{--table-console-height:178px}
+  .blackjack-console #station-hud{bottom:42px}
+  .blackjack-console .movement .pointer-tip{display:none}
+}
+
+.movement .emote-launch{color:#f4d0a1;background:transparent;border:0;padding:0;white-space:nowrap;font-size:12px}
+.movement .emote-launch kbd{color:#f4d0a1}
+#emote-menu{width:min(360px,calc(100vw - 28px))}
+.emote-panel{padding:21px 23px 24px}
+.emote-panel .modal-title{font-size:32px;margin-bottom:16px}
+#emote-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#emote-options button{display:flex;align-items:center;gap:7px;min-height:44px;text-align:left;padding:7px 10px}
+#emote-options button span{font-size:19px}
+.avatar-tag .emote-symbol{font-size:15px;margin-left:4px}
+.movement kbd:first-child:only-child{width:auto;min-width:21px;padding:0 3px}
+.avatar-tag.has-emote{border-color:#e4b770;color:#fff4d7}
+@media(max-width:1020px){.movement .pointer-tip{display:none}}
+#smoke-status{position:absolute;z-index:3;top:15px;right:14px;padding:5px 9px;border:1px solid #76586c;border-radius:6px;background:#1f1424de;color:#f2d9bf;font-size:12px;pointer-events:none}
+@media(min-width:1021px) and (max-width:1230px){.movement .smoke-tip{display:none}}
