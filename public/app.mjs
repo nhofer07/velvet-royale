@@ -11,6 +11,7 @@ const inviteCode=new URLSearchParams(location.search).get('join')?.trim().toUppe
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const initial={chips:1000,rounds:0,wins:0,resets:0,hand:null,pending:null,last:null}
 let state=initial, profile=null, room=null, players=[], nowOffset=0, world=null
+let worldLoading=true, pendingStation=null
 let position={x:0,z:4.52,heading:Math.PI,moving:false,jump:0}
 let current=null, bet=25, color='red', busy=false, revision=0, rendered=null, audio=null
 let seat=null, nearest=null, tableRound=null, wheelView=null, slotsView=null, draft=[], recentBets=[]
@@ -240,6 +241,7 @@ window.addEventListener('keydown',e=>{
   if(['roulette','blackjack'].includes(seats[seat]?.game)){e.preventDefault();toggleTableView()}
 })
 function navigate(game,chair){
+  if(worldLoading){pendingStation={game,chair};showToast('Die 3D-Halle lädt …');return}
   if(!world){open(game);return}
   if(seat){
     if(seats[seat].game===game&&(!chair||chair===seat)) open(game)
@@ -829,4 +831,12 @@ import('/world.mjs').then(({createWorld})=>{
   world.setIdentity(profile,room,Boolean(room))
   world.setBuzz(state.buzz&&{...state.buzz,until:state.buzz.until-nowOffset})
   world.updatePeers(players)
-}).catch(error=>{console.warn('3D',error);$('scene-error').hidden=false})
+}).catch(error=>{
+  world=null
+  console.warn('3D',error)
+  $('scene-error').hidden=false
+}).finally(()=>{
+  worldLoading=false
+  if(pendingStation&&!current) navigate(pendingStation.game,pendingStation.chair)
+  pendingStation=null
+})
