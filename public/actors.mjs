@@ -190,7 +190,19 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     }
     return {head,eyes,skin,mouth:v(0,.512,.096)}
   }
-  function avatar(x,z,color,other=false,staff=false){
+  function stageCostume(torso,skin,fabric){
+    contour(torso,[[.004,.137,.080],[.065,.149,.094],[.150,.117,.090],[.224,.128,.096],
+      [.282,.153,.104],[.350,.167,.093],[.402,.094,.069],[.430,.053,.054]],skin,
+    ([y,width,depth],a)=>[Math.sin(a)*width,y,Math.cos(a)*depth])
+    contour(torso,[[.184,.123,.093],[.220,.132,.102],[.264,.151,.117],[.297,.151,.112]],fabric,
+      ([y,width,depth],a)=>[Math.sin(a)*width,y,Math.cos(a)*depth])
+    for(const side of [-1,1]){
+      seam(torso,[[side*.071,.304,.106],[side*.084,.369,.076],[side*.088,.397,.018],[side*.082,.322,-.087]],.006,fabric)
+    }
+    contour(torso,[[-.028,.105,.069],[.019,.138,.093],[.075,.152,.098],[.099,.137,.095]],fabric,
+      ([y,width,depth],a)=>[Math.sin(a)*width,y,Math.cos(a)*depth])
+  }
+  function avatar(x,z,color,other=false,staff=false,dancer=false){
     const o=group(scene,x,0,z)
     const footShadow=shade(o,0,.06,1.12,.82)
     const circle=tor(o,.34,.012,0,.032,0,other?mint:amber)
@@ -198,24 +210,26 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     const clothColor=new T.Color(color).lerp(new T.Color(staff?0x171b23:0x313442),staff?.54:.38)
     const cloth=mat(clothColor,.02,.79)
     const index=Math.abs(Math.floor(color))%style.length
-    shirt(torso,staff,cloth)
     const {head,eyes,skin,mouth}=face(torso,index)
+    if(dancer) stageCostume(torso,skin,cloth)
+    else shirt(torso,staff,cloth)
+    const sleeves=dancer?skin:cloth
     const legs=[], arms=[], joints=[]
     for(const side of [1,-1]){
       const leg=group(body,side*.086,.825,0)
-      cyl(leg,.084,.061,.419,0,-.2,0,trousers,13)
+      cyl(leg,.084,.061,.419,0,-.2,0,dancer?skin:trousers,13)
       const shin=group(leg,0,-.409,0)
-      cyl(shin,.061,.043,.346,0,-.167,0,trousers,12)
+      cyl(shin,.061,.043,.346,0,-.167,0,dancer?skin:trousers,12)
       oval(shin,0,-.352,.04,.057,.054,.113,leather)
       oval(shin,0,-.385,.041,.059,.022,.114,black)
       legs.push({leg,shin})
-      const arm=group(torso,side*.199,.347,0)
-      oval(arm,0,-.009,0,.057,.063,.050,cloth)
-      cyl(arm,.056,.043,upper,0,-upper/2,0,cloth,18)
+      const arm=group(torso,side*(dancer?.168:.199),.347,0)
+      oval(arm,0,-.009,0,.057,.063,.050,sleeves)
+      cyl(arm,.056,.043,upper,0,-upper/2,0,sleeves,18)
       const elbow=group(arm,0,-upper,0)
-      oval(elbow,0,0,0,.043,.045,.043,cloth)
-      cyl(elbow,.043,.031,lower,0,-lower/2,0,cloth,16)
-      cyl(elbow,.035,.034,.045,0,-lower+.009,0,staff?white:cloth,12)
+      oval(elbow,0,0,0,.043,.045,.043,sleeves)
+      cyl(elbow,.043,.031,lower,0,-lower/2,0,sleeves,16)
+      cyl(elbow,.035,.034,.045,0,-lower+.009,0,staff?white:sleeves,12)
       const fingers=hand(elbow,skin,-side)
       fingers.palm.position.y=-lower
       fingers.palm.rotation.x=Math.PI
@@ -347,12 +361,27 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     fingers.palm.rotation.copy(rotation)
     grip(fingers,curl,pinch)
   }
-  function firstPerson(gesture,overhead){
+  function pointAtControl(interaction){
+    const {age,point,lever}=interaction
+    const lift=reduce?1:envelope(age,0,170,410,660)
+    localKit.cigarette.visible=localKit.lighter.visible=false
+    drawSmoke(localSmoke,-1,firstMouth,-1)
+    firstArms.forEach(arm=>{
+      const active=arm.side===1
+      arm.sleeve.visible=arm.cuff.visible=arm.fingers.palm.visible=active
+      if(!active) return
+      const wrist=camera.worldToLocal(point.clone()).add(lever?v(.012,-.030,.028):v(.016,-.070,.042))
+      const rest=v(.36,-.45,-.33)
+      moveFirst(arm,rest.lerp(wrist,lift),lever?angle(.12,-.47,.38):angle(-.55,-.24,.23),lever?.88:.26,lever)
+    })
+  }
+  function firstPerson(gesture,overhead,interaction){
     const smoking=gesture?.name==='smoke'
     const stage=smoking?smokePuffs.filter(start=>gesture.time>=start).length:-1
     if(stage!==lastSmokeStage){lastSmokeStage=stage;onSmoke(stage)}
-    first.visible=Boolean(gesture)&&!overhead
+    first.visible=Boolean(gesture||interaction)&&!overhead
     if(!first.visible) return
+    if(!gesture){pointAtControl(interaction);return}
     const {name,time,lift,bow}=gesture
     localKit.cigarette.visible=false
     localKit.lighter.visible=false
@@ -452,5 +481,24 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     figure.head.rotation.x=pitch
     figure.head.rotation.y=yaw
   }
-  return {avatar,firstPerson,pose,expression}
+  function dance(figure,time,position){
+    const beat=reduce?0:time
+    const sway=Math.sin(beat)*.08
+    figure.body.rotation.y=sway*2.7
+    figure.body.position.x=sway
+    figure.torso.rotation.set(.02+Math.sin(beat*.8)*.055,.15+Math.sin(beat)*.31,-sway*1.6)
+    figure.legs.forEach(({leg,shin},index)=>{
+      const step=Math.sin(beat*1.12+index*Math.PI)
+      leg.rotation.set(step*.22,0,(index===0?-1:1)*(.12+step*.055))
+      shin.rotation.x=Math.max(0,step*.46)
+    })
+    figure.torso.updateWorldMatrix(true,false)
+    const pole=figure.torso.worldToLocal(v(position.x,figure.o.position.y+1.41+Math.sin(beat*1.3)*.10,position.z))
+    reach(figure.joints[0],pole,angle(.04,1.48,-.42),v(1,-.65,.23))
+    grip(figure.joints[0].fingers,.88)
+    reach(figure.joints[1],v(-.29+Math.sin(beat)*.07,.23+Math.sin(beat*.71)*.30,.16),angle(.24,-.31,-.42),v(-1,-.74,.23))
+    grip(figure.joints[1].fingers,.16)
+    expression(figure,time*1000,.025,Math.sin(beat)*.14)
+  }
+  return {avatar,firstPerson,pose,expression,dance}
 }

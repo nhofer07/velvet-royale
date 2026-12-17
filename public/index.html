@@ -15,6 +15,7 @@
   <div class="top-actions">
     <div class="wallet" aria-label="Chipguthaben"><b class="chip-icon">◈</b><span><small>GUTHABEN</small><strong id="balance">1.000</strong></span></div>
     <button class="top-button" id="open-room"><span>♣</span> Gruppe</button>
+    <button class="top-button hall-toggle" id="hall-toggle" aria-controls="hall-panel" aria-expanded="true" aria-label="Spielhalle einklappen"><span aria-hidden="true">▤</span><span>Spielhalle</span></button>
     <button class="top-button profile-button" id="open-profile"><span class="mini-avatar">V</span><span id="profile-label">Profil</span></button>
   </div>
 </header>
@@ -41,19 +42,20 @@
       <div id="station-actions"></div>
     </div>
     <div class="scene-footer">
-      <div class="movement" aria-label="Steuerung"><span class="walk-guide"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Laufen</span><span class="walk-guide"><kbd>Leertaste</kbd> Springen</span><button id="open-emotes" class="emote-launch" aria-keyshortcuts="B" aria-haspopup="dialog"><kbd>B</kbd> Emotes</button><span class="pointer-tip smoke-tip"><kbd>Z</kbd> Zigarette</span><span class="pointer-tip" id="look-hint">Klick oder Ziehen · Umschauen</span></div>
+      <div class="movement" aria-label="Steuerung"><span class="walk-guide"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Laufen</span><span class="walk-guide"><kbd>Leertaste</kbd> Springen</span><button id="open-emotes" class="emote-launch" aria-keyshortcuts="B" aria-haspopup="dialog"><kbd>B</kbd> Emotes</button><span class="pointer-tip smoke-tip"><kbd>Z</kbd> Zigarette</span><span class="pointer-tip" id="look-hint">Maus bewegen · Klick fängt den Zeiger</span></div>
       <div class="scene-controls">
+        <div class="fullscreen-wallet" aria-label="Chipguthaben"><span aria-hidden="true">◈</span><strong id="fullscreen-balance">1&nbsp;000</strong><small>Chips</small></div>
         <button id="table-recenter" class="second-button" aria-keyshortcuts="T" aria-pressed="false" hidden>Tischblick (T)</button>
         <button id="near" class="gold-button seat-prompt" hidden></button>
         <button id="game-fullscreen" class="second-button" aria-label="Vollbild" aria-pressed="false">⛶</button>
       </div>
     </div>
   </section>
-  <aside class="side">
+  <aside class="side" id="hall-panel">
     <div class="side-heading"><div class="eyebrow">SPIELHALLE</div><h2>Dein nächstes Spiel</h2></div>
     <div class="stations">
       <button class="station slots" data-open="slots"><span class="station-icon">7</span><span><strong>Slots</strong><small>3 Walzen</small></span><i>›</i></button>
-      <button class="station vault" data-open="slots" data-chair="slots-2"><span class="station-icon">✷</span><span><strong>Sternengruft</strong><small>3 Spiele am Automaten</small></span><i>›</i></button>
+      <button class="station vault" data-open="slots" data-chair="slots-2"><span class="station-icon">✷</span><span><strong>Sternengruft</strong><small>9 Spiele am Automaten</small></span><i>›</i></button>
       <button class="station roulette" data-open="roulette"><span class="station-icon">◉</span><span><strong>Roulette</strong><small>Europäisches Roulette</small></span><i>›</i></button>
       <button class="station blackjack" data-open="blackjack"><span class="station-icon">♠</span><span><strong>Blackjack</strong><small>Gegen den Dealer</small></span><i>›</i></button>
       <button class="station bar" data-open="bar"><span class="station-icon">◒</span><span><strong>Velvet Bar</strong><small>Getränke gegen Chips</small></span><i>›</i></button>

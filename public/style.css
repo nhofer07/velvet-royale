@@ -50,6 +50,9 @@ dialog{position:fixed;max-height:calc(100dvh - 28px);width:min(94vw,540px);paddi
 .movement {flex-wrap:wrap;gap:6px 12px;border:0;background:none;padding:0}
 .scene-controls {display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:7px;margin-left:auto}
 .scene-controls button {height:38px;min-width:38px;padding:0 10px;font-size:12px;white-space:nowrap}
+.fullscreen-wallet {display:none;align-items:center;gap:6px;min-height:38px;padding:0 10px;border:1px solid #6f563c;border-radius:6px;background:#28212b;color:#ffe1ab;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fullscreen-wallet small {font-size:11px;color:#dec8b6}
+.viewport:is(:fullscreen,.game-expanded) .fullscreen-wallet {display:inline-flex}
 #game-fullscreen {font-size:20px;line-height:1}
 .viewport:is(:fullscreen,.game-expanded) {
   width:100%;
@@ -125,3 +128,10 @@ dialog{position:fixed;max-height:calc(100dvh - 28px);width:min(94vw,540px);paddi
 @media(max-width:1020px){.movement .pointer-tip{display:none}}
 #smoke-status{position:absolute;z-index:3;top:15px;right:14px;padding:5px 9px;border:1px solid #76586c;border-radius:6px;background:#1f1424de;color:#f2d9bf;font-size:12px;pointer-events:none}
 @media(min-width:1021px) and (max-width:1230px){.movement .smoke-tip{display:none}}
+
+#station-actions .confirm-wager {border-color:#d7ac73;background:#ffdea6;color:#24172a;font-weight:800}
+
+.layout.hall-collapsed {grid-template-columns:minmax(0,1fr)}
+.hall-toggle[aria-expanded=false] {border-color:#735d4d}
+@media(max-width:860px){.hall-toggle span:last-child{display:none}}
+@media(max-width:400px){.top-actions .top-button{min-height:36px}.hall-toggle{padding-inline:6px}.top-actions .wallet small{display:none}}

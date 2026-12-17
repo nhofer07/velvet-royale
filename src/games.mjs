@@ -1,4 +1,4 @@
-import {drinks,roundMs,denominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
+import {drinks,roundMs,denominations,blackjackDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
 
 export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
@@ -38,7 +38,7 @@ const finish = (s, game, bet, payout, detail) => {
   s.chips+=payout
   s.rounds++
   if(payout>bet) s.wins++
-  s.last = {game, net:payout-bet, ...detail, at:Date.now()}
+  s.last = {game, net:payout-bet, payout, ...detail, at:Date.now()}
 }
 const roulette = (s, bets, number) => {
   const color = number===0 ? 'zero' : reds.has(number) ? 'red' : 'black'
@@ -46,10 +46,11 @@ const roulette = (s, bets, number) => {
   const payout=bets.reduce((total,row)=>total+row.bet*rouletteMultiplier(row.choice,number),0)
   finish(s,'roulette',bet,payout,{number,color})
 }
-export async function collect(s) {
-  if(!s.pending || s.pending.round >= roundNumber()) return false
+export async function collect(s,resolved=false) {
+  if(!s.pending || (s.pending.room?!resolved:s.pending.round>=roundNumber())) return false
   const {bet,choice,bets,round,secret} = s.pending
   roulette(s, bets??[{bet,choice}], await wheel(secret,round))
+  if(s.pending.room) Object.assign(s.last,{tableRound:round,room:s.pending.room})
   s.pending=null
   return true
 }
@@ -139,7 +140,7 @@ export function gameAction(s, data, room) {
     finish(s,'slots',free?0:stake,stake*multiplier,{variant,stops,grid,reels:grid[1],wins,awarded,free})
     return
   }
-  if(!denominations.includes(bet) || bet>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
+  if(!(action==='blackjack'?blackjackDenominations:denominations).includes(bet) || bet>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
   s.chips-=bet
   if(action==='slots') {
     const reels=[slots[random(6)],slots[random(6)],slots[random(6)]]

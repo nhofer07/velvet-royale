@@ -1,10 +1,9 @@
-import {denominations} from '../public/effects.mjs'
+import {blackjackDenominations} from '../public/effects.mjs'
 import {blackjackPayout,blackjackValue,shuffledDeck,token} from './games.mjs'
 
 const bettingMs=14000
 const turnMs=29000
 const dealerMs=720
-const resultsMs=5200
 
 const nextTurn=(round,previous,when)=>{
   const next=round.players.findIndex((player,index)=>index>previous&&!player.status)
@@ -33,7 +32,7 @@ function beginBlackjack(round,when){
 }
 function resolveBlackjack(round,when){
   round.phase='settled'
-  round.endsAt=when+resultsMs
+  round.endsAt=when
   for(const p of round.players){
     p.payout=blackjackPayout(p.bet,p.cards,round.dealer)
     p.net=p.payout-p.bet
@@ -79,8 +78,16 @@ export async function sharedBlackjack(db,room,actor=null,action=null,input={}){
     const round=JSON.parse(row.state), oldPhase=round?.phase
     let next=round
     let changed=tickBlackjack(next,now), wager=null, error=null
+    if(next?.phase==='betting'){
+      const seats=(await stmt("SELECT profile FROM room_seats WHERE room=? AND seat LIKE 'blackjack-%' AND at>?",
+        room,now-12000).all()).results
+      if(seats.length&&seats.every(seat=>next.players.some(player=>player.id===seat.profile))){
+        beginBlackjack(next,now)
+        changed=true
+      }
+    }
     if(action==='bet'){
-      if(!denominations.includes(input.bet)) error='Wähle einen gültigen Einsatz.'
+      if(!blackjackDenominations.includes(input.bet)) error='Wähle einen gültigen Einsatz.'
       else if(next?.phase==='settled'&&next.endsAt>now) error='Der Dealer zahlt noch aus. Gleich öffnet die nächste Runde.'
       else if(next&&next.phase!=='settled'&&next.phase!=='betting') error='Setzschluss. Warte auf die nächste Runde.'
       else if(next?.phase==='betting'&&next.players.some(p=>p.id===actor.id)) error='Du hast für diese Runde bereits gesetzt.'
@@ -140,7 +147,10 @@ export async function sharedBlackjack(db,room,actor=null,action=null,input={}){
       }
     }
     const [commit]=await db.batch(commands)
-    if(commit.meta.changes) return {table:readRound(next,row.version+1),error}
+    if(commit.meta.changes){
+      if(wager) return sharedBlackjack(db,room)
+      return {table:readRound(next,row.version+1),error}
+    }
     if(wager){
       const current=await read('SELECT version FROM blackjack_tables WHERE room=?',room)
       if(current?.version===row.version) return {table:readRound(JSON.parse(row.state),row.version),

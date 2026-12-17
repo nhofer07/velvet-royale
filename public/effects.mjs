@@ -7,6 +7,17 @@ export const reelMs=1880
 export const tau=Math.PI*2
 export const cardRanks=['A','2','3','4','5','6','7','8','9','10','B','D','K']
 export const cardSuits=['♠','♥','♣','♦']
+export function cardTotal(cards){
+  let total=0, aces=0
+  for(const card of cards){
+    if(card===null) continue
+    const rank=card%13+1
+    total+=rank===1?11:Math.min(rank,10)
+    if(rank===1) aces++
+  }
+  while(total>21&&aces>0){total-=10;aces--}
+  return total
+}
 export const clamp=(n,min=0,max=1)=>Math.min(max,Math.max(min,n))
 export const mix=(a,b,t)=>a+(b-a)*t
 export const mod=(a,b)=>((a%b)+b)%b
@@ -51,6 +62,7 @@ export const drinks={
 }
 
 export const denominations=[10,25,50,100,250]
+export const blackjackDenominations=[...denominations,500,1000,2500,5000,10000]
 export const feltFields={
   zero:{label:'0',kind:'zero',multiplier:36},
   red:{label:'ROT',kind:'red',multiplier:2},
@@ -97,6 +109,43 @@ export const cabinetGames={
     label:'3 Linien · Blitz-Wild',
     symbols:['✻','ϟ','◈','◉','⛰','⊕','❅','◇','◌','⌁'],
     rules:['3 / 4 / 5 gleiche ab links: 2× / 5× / 14×','ϟ ersetzt andere Zeichen','2+ Blitze in einer Gewinnfolge: doppelt']
+  },
+  orchard:{
+    title:'Rubinernte', mark:'◆', tone:'#ff8a86', backdrop:'#451f32',
+    label:'3 Linien · Rubin zahlt doppelt', lines:3, double:'◆', payouts:[2,6,18],
+    symbols:['♣','●','♥','♣','◆','✿','●','7','♥','✿','●','♣','♥'],
+    rules:['3 / 4 / 5 gleiche ab links: 2× / 6× / 18×','◆ verdoppelt seinen Liniengewinn','Gewinne auf allen drei waagerechten Linien']
+  },
+  midnight:{
+    title:'Mitternachtsexpress', mark:'◒', tone:'#ffbd7d', backdrop:'#392639',
+    label:'5 Linien · Fahrkarten-Scatter', payouts:[2,5,12], scatter:'▣', scatterPay:[4,10,24],
+    symbols:['♠','◒','♣','◈','◒','▣','♠','♣','✸','◒','♠','◈','♣','✸','◒','♠','♣'],
+    rules:['3 / 4 / 5 gleiche ab links: 2× / 5× / 12×','3 / 4 / 5+ ▣ auf dem ganzen Feld: 4× / 10× / 24×','Fahrkarten zahlen als Scatter']
+  },
+  citadel:{
+    title:'Jadezitadelle', mark:'♜', tone:'#8ee8ac', backdrop:'#183a36',
+    label:'243 Gewinnwege · Portal-Wild', ways:true, wild:'✥', payouts:[1,3,7],
+    symbols:['♜','♣','◈','△','♠','✥','❖','♥','♣','◈','♠','◆','♥','♣','△','◈','♠','♥'],
+    rules:['Gleiche Zeichen auf 3+ benachbarten Walzen von links','Jede Kombination zählt · 1× / 3× / 7× je Gewinnweg','✥ ersetzt normale Symbole']
+  },
+  neon:{
+    title:'Neonnacht', mark:'✸', tone:'#f99cdd', backdrop:'#2c2049',
+    label:'5 Linien · Neon-Wild', wild:'✸', doubleWild:true, payouts:[2,5,13],
+    symbols:['♥','◈','⌁','✦','♠','7','⌁','✸','♠','◈','♥','☾','♠','✦','7','⌁'],
+    rules:['3 / 4 / 5 gleiche ab links: 2× / 5× / 13×','✸ ersetzt normale Symbole','2+ Wilds in einer Gewinnfolge: doppelte Auszahlung']
+  },
+  solar:{
+    title:'Sonnenarchiv', mark:'☀', tone:'#ffcb72', backdrop:'#422b26',
+    label:'Sonnen-Scatter · 5 Linien', payouts:[2,4,11], scatter:'☀', scatterPay:[3,8,20],
+    symbols:['◈','⌬','♢','△','✦','☀','⌬','♢','◈','✧','△','♢','⌬','✦','◈','♢','⌬','△'],
+    rules:['3 / 4 / 5 gleiche ab links: 2× / 4× / 11×','3 / 4 / 5+ ☀ irgendwo: 3× / 8× / 20×','Sonnen zahlen als Scatter']
+  },
+  forge:{
+    title:'Kobaltwerk', mark:'⬢', tone:'#88c8ff', backdrop:'#1d304b',
+    label:'Gruppen ab 5 Symbolen', cluster:5,
+    symbols:['⬢','⬡','◈','△','◉','⌬','△','◈','⬢','✦','△','◉','◈','⬢'],
+    rules:['5+ gleiche Symbole, seitlich verbunden','5 / 6 / 7–8 Zeichen: 4× / 7× / 12×','Ab 9 Zeichen: 20×']
+
   }
 }
 
@@ -113,7 +162,9 @@ export function cabinetStep(t,lane,from,to,size){
   return from+((3+lane)*size+mod(to-from,size))*(1-(1-progress)**2)
 }
 export function cabinetWins(id,grid){
-  if(id==='reef'){
+  const spec=cabinetGames[id]
+  const clusterMin=id==='reef'?4:spec.cluster
+  if(clusterMin){
     const checked=new Set(), wins=[]
     for(let n=0;n<15;n++){
       if(checked.has(n)) continue
@@ -128,23 +179,50 @@ export function cabinetWins(id,grid){
         }
       }
       const size=group.length
-      if(size>=4) wins.push({cells:group,multiplier:size>=9?20:size>=7?12:size===6?7:size===5?4:2})
+      if(size>=clusterMin) wins.push({cells:group,multiplier:size>=9?20:size>=7?12:size===6?7:size===5?4:2})
     }
     return wins
   }
-  const lines=id==='polar'?linePatterns.slice(0,3):linePatterns
-  return lines.flatMap(line=>{
+  const payouts=spec.payouts??(id==='vault'?[2,5,16]:[2,5,14])
+  if(spec.ways) return cabinetWays(spec,grid,payouts)
+  const lines=linePatterns.slice(0,id==='polar'?3:spec.lines??5)
+  const wild=id==='polar'?'ϟ':spec.wild
+  const wins=lines.flatMap(line=>{
     const row=line.map((y,x)=>grid[y][x])
-    const wild=id==='polar'?'ϟ':null
-    const symbol=row.find(v=>v!==wild)
-    if(!symbol) return []
+    const symbol=row.find(value=>value!==wild)
+    if(!symbol||symbol===spec.scatter) return []
     let count=0
     while(count<row.length&&(row[count]===symbol||row[count]===wild)) count++
     if(count<3) return []
-    const double=id==='vault'?symbol==='✷':row.slice(0,count).filter(v=>v===wild).length>=2
-    const multiplier=(count===3?2:count===4?5:id==='vault'?16:14)*(double?2:1)
-    return [{cells:line.slice(0,count).map((y,x)=>y*5+x),multiplier}]
+    const double=id==='vault'?symbol==='✷':symbol===spec.double||
+      (id==='polar'||spec.doubleWild)&&row.slice(0,count).filter(value=>value===wild).length>=2
+    return [{cells:line.slice(0,count).map((y,x)=>y*5+x),multiplier:payouts[count-3]*(double?2:1)}]
   })
+  if(spec.scatter){
+    const cells=grid.flat().flatMap((symbol,index)=>symbol===spec.scatter?[index]:[])
+    if(cells.length>=3) wins.push({cells,multiplier:spec.scatterPay[Math.min(2,cells.length-3)],kind:'scatter'})
+  }
+  return wins
+}
+
+function cabinetWays(spec,grid,payouts){
+  const wild=spec.wild
+  const present=new Set(grid.flat().filter(symbol=>symbol!==wild))
+  const wins=[]
+  for(const symbol of present){
+    const columns=[]
+    for(let x=0;x<5;x++){
+      const matches=grid.flatMap((row,y)=>row[x]===symbol||row[x]===wild?[y*5+x]:[])
+      if(!matches.length) break
+      columns.push(matches)
+    }
+    if(columns.length<3||!columns.flat().some(index=>grid[Math.floor(index/5)][index%5]===symbol)) continue
+    const total=columns.reduce((product,cells)=>product*cells.length,1)
+    const onlyWild=columns.every(cells=>cells.some(index=>grid[Math.floor(index/5)][index%5]===wild))
+    const ways=total-Number(onlyWild)
+    wins.push({cells:columns.flat(),multiplier:ways*payouts[columns.length-3],kind:'ways'})
+  }
+  return wins
 }
 
 export const emoteMs=2600

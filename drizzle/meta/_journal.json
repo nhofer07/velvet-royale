@@ -29,6 +29,13 @@
       "when": 1797518000000,
       "tag": "0003_avatar_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797519000000,
+      "tag": "0004_roulette_rounds",
+      "breakpoints": true
     }
   ]
 }
