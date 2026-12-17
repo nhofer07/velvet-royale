@@ -1,5 +1,5 @@
 import {roomRealtime} from '/realtime.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,roundMs,wheelMs,reelMs,seats,drinks,mod,clamp,denominations,blackjackDenominations,feltFields,cardTotal,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,roundMs,wheelMs,reelMs,seats,drinks,barServiceStopped,barRefusal,mod,clamp,denominations,blackjackDenominations,feltFields,cardTotal,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
 
 const $=(id)=>document.getElementById(id)
 const dialog=$('dialog'), body=$('dialog-body'), emoteMenu=$('emote-menu')
@@ -16,7 +16,7 @@ let worldLoading=true, pendingStation=null
 let position={x:0,z:4.52,heading:Math.PI,moving:false,jump:0}
 let current=null, bet=25, color='red', busy=false, revision=0, rendered=null, audio=null
 let seat=null, nearest=null, tableRound=null, wheelView=null, slotsView=null, draft=[], recentBets=[]
-let blackjackTable=null, rouletteWindow=null
+let blackjackTable=null, rouletteWindow=null, barLockedUI=false
 let cabinetGame=defaultCabinetGame, cabinetMode='game'
 try{
   const saved=localStorage.getItem('velvet-cabinet')
@@ -372,6 +372,7 @@ function cards(data){
 }
 function drawGame(){
   const game=current
+  if(game==='bar') barLockedUI=barServiceStopped(state.buzz,Date.now()+nowOffset)
   const result=state.last?.game===game?state.last:null
   const hand=state.hand
   const physical=Boolean(world&&seat)
@@ -406,7 +407,7 @@ function drawGame(){
       <p class="rules">Komm näher an 21 als der Dealer. Der Dealer hält ab 17. Blackjack zahlt 3:2.</p>`
   }else{
     content=`<p class="desc">Bestell per Klick auf ein Glas oder über die Karte.</p>
-      <div class="drink-menu">${Object.entries(drinks).map(([id,d])=>`<button class="second-button" data-action="drink" value="${id}" ${d.price>state.chips?'disabled':''}><span>${d.name}</span><strong>${d.price} Chips</strong></button>`).join('')}</div>
+      <div class="drink-menu">${Object.entries(drinks).map(([id,d])=>`<button class="second-button" data-action="drink" value="${id}" ${d.price>state.chips||barServiceStopped(state.buzz,Date.now()+nowOffset)?'disabled':''}><span>${d.name}</span><strong>${d.price} Chips</strong></button>`).join('')}</div>
       <p class="rules" id="buzz-status"></p>`
   }
   modal(names[game],game==='bar'?'GETRÄNKE':'VIRTUELLE CHIPS',`${content}${resultHtml}${switchHint}${rouletteHint}${resetButton()}
@@ -501,8 +502,9 @@ function physicalHUD(){
   status.classList.toggle('error',Boolean(err))
   let text='',buttons=''
   if(game==='bar'){
-    text='Was darf’s sein?'
-    buttons=Object.entries(drinks).map(([id,d])=>`<button data-station="drink" value="${id}" ${d.price>state.chips?'disabled':''}>${d.name} <strong>${d.price}</strong></button>`).join('')
+    barLockedUI=barServiceStopped(state.buzz,Date.now()+nowOffset)
+    text=barLockedUI?barRefusal:'Was darf’s sein?'
+    buttons=Object.entries(drinks).map(([id,d])=>`<button data-station="drink" value="${id}" ${d.price>state.chips||barServiceStopped(state.buzz,Date.now()+nowOffset)?'disabled':''}>${d.name} <strong>${d.price}</strong></button>`).join('')
   }
   if(game==='slots'){
     if(seat==='slots-2'){
@@ -535,7 +537,7 @@ function physicalHUD(){
   }
   if((game==='bar'||game==='slots')&&state.chips<10&&!state.hand&&!state.pending&&!state.freeVault?.remaining)
     buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
-  const next=err||info||text
+  const next=game==='bar'&&barLockedUI?barRefusal:err||info||text
   status.hidden=!next
   if(status.textContent!==next) status.textContent=next
   if(actions.dataset.snapshot!==buttons){actions.dataset.snapshot=buttons;actions.innerHTML=buttons}
@@ -610,6 +612,7 @@ function updateCountdown(){
 }
 function animate(){
   const time=now()
+  if(current==='bar'&&barLockedUI!==barServiceStopped(state.buzz,Date.now()+nowOffset)) paint()
   if((current==='roulette'||current==='blackjack')&&seat) updateStationTimer()
   if(slotsView){
     const elapsed=time-slotsView.started
@@ -675,6 +678,7 @@ async function task(fn,toast=false){
 }
 function play(game,action='play',choice=color,extra={}){
   if(busy) return
+  if(action==='drink'&&barServiceStopped(state.buzz,Date.now()+nowOffset)){showToast(barRefusal);return}
   if(action==='play'){
     if(running(game)) return
     if(state.hand){showToast(game==='blackjack'?'Wähle Ziehen oder Halten.':'Deine angefangene Blackjack-Hand wartet am Tisch.');return}

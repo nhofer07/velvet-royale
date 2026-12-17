@@ -131,20 +131,25 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     seam(parent,[[.063,.282,.106],[.099,.279,.104],[.131,.277,.092]],.0033,staff?pale:trim)
     if(staff) box(parent,.014,.017,.017,0,.378,.100,leather)
   }
-  function face(parent,index){
+  function face(parent,index,dancer){
     const [skinHex,hairHex]=style[index]
     const skin=mat(skinHex,.01,.74)
     const hair=mat(hairHex,.015,.79)
     const shadow=mat(new T.Color(skinHex).multiplyScalar(.56),0,.8)
-    const lips=mat(new T.Color(skinHex).multiplyScalar(.72).lerp(new T.Color(0x743c41),.3),0,.68)
+    const lips=mat(new T.Color(skinHex).multiplyScalar(.72).lerp(new T.Color(dancer?0xab4663:0x743c41),dancer?.60:.3),0,.61)
+    const headWidth=[.96,1.04,.98,1.04,1.00][index]
+    const jawWidth=[1.06,1.08,.91,.98,.89][index]
+    const noseLength=[.94,1.09,.97,1.18,.87][index]
     const eyeWhite=mat(0xd0c3b4,.02,.57)
     const iris=mat([0x3e3028,0x56352a,0x456759,0x2d251e,0x5c513d][index],.02,.37)
     cyl(parent,.043,.051,.103,0,.444,-.002,skin,18)
     const head=group(parent,0,.571,0)
     contour(head,headRings,skin,([y,width,depth,center],a)=>{
-      const x=Math.sin(a)*width
+      const x=Math.sin(a)*width*(y<-.048?jawWidth:headWidth)
       const front=Math.cos(a)
-      const midface=.008*Math.exp(-((y+.039)**2/.0014))*Math.exp(-x*x/.0026)
+      const cheeks=.008*Math.exp(-((y+.022)**2/.00056))*Math.exp(-((Math.abs(x)-.049)**2/.0013))
+      const chin=.005*Math.exp(-((y+.087)**2/.00022))*Math.exp(-x*x/.0014)
+      const midface=.006*Math.exp(-((y+.039)**2/.0014))*Math.exp(-x*x/.0026)+cheeks+chin
       const socket=.007*Math.exp(-((y-.019)**2/.00024))*Math.exp(-((Math.abs(x)-.038)**2/.00042))
       return [x,y,center+depth*front+(midface-socket)*Math.max(front,0)]
     })
@@ -164,13 +169,22 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     }
     const bridge=oval(head,0,-.000,.086,.011,.029,.016,skin)
     bridge.rotation.x=-.25
-    oval(head,0,-.026,.100,.017,.010,.015,skin)
+    oval(head,0,-.026,.100*noseLength,.016+.003*noseLength,.010,.015,skin)
     for(const side of [-1,1]){
       oval(head,side*.011,-.029,.095,.009,.007,.011,skin)
       oval(head,side*.008,-.034,.102,.0045,.0021,.003,shadow)
     }
     seam(head,[[-.023,-.059,.082],[-.011,-.055,.091],[0,-.057,.094],[.012,-.055,.091],[.024,-.058,.083]],.0033,lips)
     seam(head,[[-.018,-.059,.086],[0,-.062,.096],[.018,-.059,.086]],.0015,shadow)
+    if(dancer){
+      const liner=mat(0x2a1726,.02,.69)
+      const jewelry=mat(0xf6c783,.68,.26,0x743a2a,.16)
+      for(const side of [-1,1]){
+        const x=side*.040
+        seam(head,[[x-side*.012,.023,.078],[x,.0255,.081],[x+side*.015,.022,.077],[x+side*.023,.026,.067]],.00155,liner)
+        oval(head,side*.098,-.047,.015,.0065,.012,.005,jewelry)
+      }
+    }
     // The asymmetric hairline wraps around the skull down to the nape.
     const crown=Array.from({length:13},(_,i)=>i/12)
     contour(head,crown,hair,(level,a)=>{
@@ -188,6 +202,14 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
       const x=direction*(-.052+line*.014)
       seam(head,[[x,.101,.063],[x+direction*.019,.119,.052],[x+direction*.040,.124,.026]],.0016,hairDetail)
     }
+    if(dancer){
+      const side=index%2?1:-1
+      oval(head,0,.048,-.072,.095,.113,.053,hair)
+      const pony=oval(head,side*.061,-.028,-.088,.041,index===0?.139:.104,.033,hair)
+      pony.rotation.z=side*.27
+      seam(head,[[side*.069,.115,.008],[side*.091,.058,.046],[side*.096,-.007,.034],
+        [side*.075,-.090,.061]],.009,hair)
+    }
     return {head,eyes,skin,mouth:v(0,.512,.096)}
   }
   function stageCostume(torso,skin,fabric){
@@ -196,6 +218,9 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     ([y,width,depth],a)=>[Math.sin(a)*width,y,Math.cos(a)*depth])
     contour(torso,[[.184,.123,.093],[.220,.132,.102],[.264,.151,.117],[.297,.151,.112]],fabric,
       ([y,width,depth],a)=>[Math.sin(a)*width,y,Math.cos(a)*depth])
+    const trim=mat(0xe4b978,.52,.33,0x7d301d,.12)
+    seam(torso,[[-.128,.221,.044],[-.083,.207,.097],[0,.207,.110],[.083,.207,.097],[.128,.221,.044]],.0033,trim)
+    oval(torso,0,.239,.116,.008,.009,.005,trim)
     for(const side of [-1,1]){
       seam(torso,[[side*.071,.304,.106],[side*.084,.369,.076],[side*.088,.397,.018],[side*.082,.322,-.087]],.006,fabric)
     }
@@ -207,10 +232,10 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     const footShadow=shade(o,0,.06,1.12,.82)
     const circle=tor(o,.34,.012,0,.032,0,other?mint:amber)
     const body=group(o,0,0,0), torso=group(body,0,.84,0)
-    const clothColor=new T.Color(color).lerp(new T.Color(staff?0x171b23:0x313442),staff?.54:.38)
-    const cloth=mat(clothColor,.02,.79)
+    const clothColor=new T.Color(color).lerp(new T.Color(staff?0x171b23:0x313442),dancer?.03:staff?.54:.38)
+    const cloth=mat(clothColor,dancer?.16:.02,dancer?.42:.79)
     const index=Math.abs(Math.floor(color))%style.length
-    const {head,eyes,skin,mouth}=face(torso,index)
+    const {head,eyes,skin,mouth}=face(torso,index,dancer)
     if(dancer) stageCostume(torso,skin,cloth)
     else shirt(torso,staff,cloth)
     const sleeves=dancer?skin:cloth
@@ -220,8 +245,13 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
       cyl(leg,.084,.061,.419,0,-.2,0,dancer?skin:trousers,13)
       const shin=group(leg,0,-.409,0)
       cyl(shin,.061,.043,.346,0,-.167,0,dancer?skin:trousers,12)
-      oval(shin,0,-.352,.04,.057,.054,.113,leather)
-      oval(shin,0,-.385,.041,.059,.022,.114,black)
+      if(dancer){
+        oval(shin,0,-.353,.046,.039,.036,.087,leather)
+        cyl(shin,.012,.009,.052,0,-.379,-.015,brass,12)
+      }else{
+        oval(shin,0,-.352,.04,.057,.054,.113,leather)
+        oval(shin,0,-.385,.041,.059,.022,.114,black)
+      }
       legs.push({leg,shin})
       const arm=group(torso,side*(dancer?.168:.199),.347,0)
       oval(arm,0,-.009,0,.057,.063,.050,sleeves)
@@ -425,6 +455,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     const {name,time,lift,bow}=gesture??{}
     torso.rotation.x=bow?bow*.78:0
     torso.rotation.z=name==='cheer'&&!reduce?Math.sin(time*.008)*lift*.08:0
+    torso.position.y=.84+(moving||reduce?0:Math.sin(performance.now()*.002+figure.blinkOffset)*.006)
     const smoking=name==='smoke'
     if(smoking&&!figure.smoke) figure.smoke={kit:smokeKit(torso),sprites:addSmoke(torso)}
     const props=figure.smoke
@@ -466,7 +497,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
       if(gesture||sitting>.02){
         reach(joint,target,rotation,pole)
       }else{
-        arm.rotation.set(moving?-step*.54:0,0,side*.105)
+        arm.rotation.set(moving?-step*.54:.037,0,side*.105)
         elbow.rotation.set(-.12-Math.max(0,-step)*.43,0,0)
         fingers.palm.rotation.set(Math.PI,0,0)
       }

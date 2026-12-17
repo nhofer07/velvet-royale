@@ -44,14 +44,16 @@ export function reelStep(ms,lane,from,to){
   return from+steps*(1-(1-progress)**2)
 }
 
+export const barLayout={x:-7.65,z:6.08,yaw:Math.PI}
+
 export const seats=Object.fromEntries(
   [
     ['slots',[-7.87,-6.15,-4.43],[-1.5,-1.5,-1.5]],
     ['roulette',[-1.18,0,1.18],[-2.43,-2.43,-2.43]],
     ['blackjack',[4.80,6.23,7.66],[-.81,-.63,-.81]],
-    ['bar',[-9.02,-7.65,-6.28],[5.87,5.87,5.87]]
+    ['bar',[-1.37,0,1.37].map(x=>barLayout.x+x),Array(3).fill(barLayout.z-1.07)]
   ].flatMap(([game,xs,zs])=>xs.map((x,index)=>[
-    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+.83}
+    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+(game==='bar'?-.83:.83)}
   ]))
 )
 
@@ -60,6 +62,10 @@ export const drinks={
   spritz:{name:'Velvet Spritz',price:30,strength:1.55,seconds:16},
   whiskey:{name:'Royal Whiskey',price:45,strength:2.2,seconds:21}
 }
+
+export const barCutoff=3
+export const barRefusal='Der Barkeeper sagt: Für dich gibt’s vorerst nichts mehr.'
+export const barServiceStopped=(buzz,time)=>Boolean(buzz?.until>time&&buzz.level>=barCutoff)
 
 export const denominations=[10,25,50,100,250]
 export const blackjackDenominations=[...denominations,500,1000,2500,5000,10000]

@@ -1,4 +1,4 @@
-import {drinks,roundMs,denominations,blackjackDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
+import {drinks,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
 
 export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
@@ -75,12 +75,13 @@ const settleHand = (s, stood) => {
 export function gameAction(s, data, room) {
   const {action,bet,choice}=data
   if(action==='drink'){
-    const drink=Object.hasOwn(drinks,choice)?drinks[choice]:null
-    if(!drink || s.chips<drink.price) return 'Für dieses Getränk reichen die Chips nicht.'
     const now=Date.now()
     const active=s.buzz?.until>now?s.buzz:null
+    if(barServiceStopped(active,now)) return barRefusal
+    const drink=Object.hasOwn(drinks,choice)?drinks[choice]:null
+    if(!drink || s.chips<drink.price) return 'Für dieses Getränk reichen die Chips nicht.'
     s.chips-=drink.price
-    s.buzz={level:Math.min(4.5,(active?.level??0)+drink.strength),
+    s.buzz={level:Math.min(barCutoff,(active?.level??0)+drink.strength),
       until:now+Math.min(30000,(active?active.until-now:0)+drink.seconds*1000),choice}
     return
   }
