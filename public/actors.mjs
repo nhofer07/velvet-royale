@@ -18,6 +18,47 @@ const style=[
   [0x885741,0x272126],[0xc88568,0x35262d]
 ]
 
+const turnSteps=12
+const stepAngle=2*Math.PI/turnSteps
+const stepTimes=[.63,.69,.66]
+const startAngles=[3.03,3.54,2.77]
+const orbitRadius=.45
+const poleNormal=v(), poleUp=v(), poleAcross=v()
+const gripFrame=new T.Matrix4(), gripRotation=new T.Quaternion(), torsoRotation=new T.Quaternion()
+const liftOff=.13, touchDown=.86
+const walkEase=t=>t*t*t*(10+t*(-15+6*t))
+
+function facing(angle,direction){
+  // Look between the direction of travel and the pole.
+  return Math.atan2(-Math.cos(angle)*.56-Math.sin(angle)*.83*direction,
+    -Math.sin(angle)*.56+Math.cos(angle)*.83*direction)
+}
+
+function poleStep(seconds,index,reduced){
+  const direction=index===1?-1:1
+  const initial=startAngles[index]
+  const count=reduced?0:seconds/stepTimes[index]+index*4.12
+  const step=Math.floor(count)
+  const fraction=count-step
+  const bodyAngle=initial+(count-.03*Math.sin(fraction*Math.PI*2))*stepAngle*direction
+  const inside=direction===1?1:0
+  const phase=(count%turnSteps)/turnSteps
+  // Put the weight over the opposite foot during each swing.
+  const shift=Math.sin(count*Math.PI)*(inside===0?1:-1)
+  const radius=orbitRadius+shift*.024+Math.sin(phase*Math.PI*2)*.025
+  const feet=[0,1].map(foot=>{
+    const swinging=foot===step%2
+    const travel=walkEase(clamp((fraction-liftOff)/(touchDown-liftOff)))
+    const stride=swinging?2*travel:1
+    const placedAngle=initial+(step-1+stride)*stepAngle*direction
+    const lift=swinging?Math.sin(travel*Math.PI)**1.25:0
+    return {angle:reduced?initial+(foot===inside?.18:-.14)*direction:placedAngle,
+      radius:orbitRadius+(foot===inside?-.087:.088),lift}
+  })
+  const reach=reduced?1:1-envelope(phase,.76,.87,.915,.995)
+  return {direction,inside,phase,angle:bodyAngle,radius,feet,reach,shift,fraction}
+}
+
 export function gestureAt(gesture,now){
   if(!gesture) return null
   const time=now-gesture.started
@@ -346,43 +387,74 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     figure.head.rotation.y=yaw
     articulateHuman(figure)
   }
-  function dance(figure,time,pole,base){
-    const beat=reduce?0:time
-    const phase=(beat%(Math.PI*2))/(Math.PI*2)
-    const glide=Math.sin(beat)
-    const accent=envelope(phase,.17,.30,.48,.68)
-    const returnStep=envelope(phase,.54,.67,.80,.95)
-    figure.o.position.set(base.x+.088*glide,base.y,base.z+.076*accent-.031*returnStep)
-    figure.o.rotation.y=-Math.PI/2+.24*glide-.16*accent
-    figure.body.position.y=-.018-.049*accent-.019*returnStep
-    figure.torso.rotation.set(.035+accent*.16,-.05+glide*.22,-.045-accent*.15)
+  function dance(figure,time,pole,floorY,index,radius){
+    const step=poleStep(time,index,reduce)
+    const {angle:azimuth,direction,inside,feet,phase,shift,fraction,reach:contact}=step
+    const turn=Math.PI*2*phase
+    const yaw=facing(azimuth,direction)
+    const flourish=Math.sin(turn-.5)
+    const sway=reduce?0:Math.sin(fraction*Math.PI*2)
+    figure.o.position.set(pole.x+Math.cos(azimuth)*step.radius,floorY,pole.z+Math.sin(azimuth)*step.radius)
+    figure.o.rotation.y=yaw
+    figure.torso.rotation.set(.035+flourish*.060,.054*flourish,-.065*direction+shift*.023)
+    figure.o.updateWorldMatrix(true,false)
+    const ankles=feet.map(foot=>v(pole.x+Math.cos(foot.angle)*foot.radius,
+      floorY+figure.human.ankle+.049*foot.lift,pole.z+Math.sin(foot.angle)*foot.radius))
+    let hipHeight=-.039+(1-Math.cos(fraction*Math.PI*2))*.007
+    for(const [side,limb] of figure.legs.entries()){
+      const target=ankles[side]
+      const hip=figure.o.localToWorld(limb.leg.position.clone())
+      const horizontal=Math.hypot(target.x-hip.x,target.z-hip.z)
+      const reach=limb.upperLength+limb.lowerLength-.008
+      const ceiling=target.y-hip.y+Math.sqrt(Math.max(0,reach**2-horizontal**2))
+      const overlap=Math.max(0,.012-Math.abs(hipHeight-ceiling))
+      hipHeight=Math.min(hipHeight,ceiling)-overlap**2/.048
+    }
+    figure.body.position.y=hipHeight
     figure.body.updateWorldMatrix(true,false)
 
-    figure.legs.forEach((limb,index)=>{
-      const side=index===0?1:-1
-      // One leg keeps its floor anchor while the other steps and returns.
-      const moving=index===0?returnStep:accent
-      const toe=v(base.x+.022+moving*(index===0?.092:-.077),
-        base.y+figure.human.ankle+.063*moving,base.z+side*(.097+.056*moving))
-      figure.body.worldToLocal(toe)
-      solveJoint(limb.leg,limb.shin,limb.upperLength,limb.lowerLength,toe,v(side*.10,.015,1))
+    figure.legs.forEach((limb,side)=>{
+      const foot=feet[side]
+      const ankle=figure.body.worldToLocal(ankles[side])
+      solveJoint(limb.leg,limb.shin,limb.upperLength,limb.lowerLength,ankle,v(side===0?.14:-.14,.015,1))
       limb.plant??=new T.Quaternion()
-      limb.plant.setFromEuler(angle(-moving*.26,-figure.o.rotation.y-Math.PI/2+side*.13,0))
+      const toeOut=side===0?.075:-.075
+      const footYaw=facing(foot.angle,direction)-yaw+toeOut
+      limb.plant.setFromEuler(angle(-foot.lift*.24,footYaw,0))
     })
 
+    const hand=figure.joints[inside]
+    const free=figure.joints[1-inside]
     figure.torso.updateWorldMatrix(true,false)
-    const handHeight=base.y+1.24+.126*Math.sin(beat+.35)+.14*accent
-    const radial=v(figure.o.position.x-pole.x,0,figure.o.position.z-pole.z).normalize()
-    const contact=v(pole.x,handHeight,pole.z).addScaledVector(radial,.044)
-    figure.torso.worldToLocal(contact)
-    reach(figure.joints[0],contact,angle(.16,1.35,-.24+.12*glide),v(1,-.60,.53))
-    grip(figure.joints[0].fingers,.69)
+    const gripAngle=azimuth+direction*(.28+Math.sin(turn)*.08)
+    poleNormal.set(Math.cos(gripAngle),0,Math.sin(gripAngle))
+    // The palm faces the pole and the fingers point across it, so they can close around it.
+    poleUp.set(-poleNormal.z*direction,.18,poleNormal.x*direction).normalize()
+    poleAcross.crossVectors(poleUp,poleNormal).negate().normalize()
+    const handHeight=floorY+figure.human.height*.822+.086*flourish+.065*contact
+    // Put the middle phalanges on the surface, allowing for the thickness of the hand.
+    const wristTarget=v(pole.x,handHeight,pole.z).addScaledVector(poleNormal,radius+.031)
+      .addScaledVector(poleUp,-.136)
+    figure.torso.worldToLocal(wristTarget)
+    figure.torso.getWorldQuaternion(torsoRotation).invert()
+    poleNormal.negate()
+    gripFrame.makeBasis(poleAcross,poleUp,poleNormal)
+    gripRotation.setFromRotationMatrix(gripFrame).premultiply(torsoRotation)
+    const ready=v(hand.side*.253,.17,.156)
+    solveJoint(hand.arm,hand.elbow,hand.upperLength,hand.lowerLength,ready.lerp(wristTarget,contact),
+      v(hand.side*.86,-.65,.43))
+    wrist.copy(hand.arm.quaternion).multiply(hand.elbow.quaternion).invert()
+    const open=new T.Quaternion().setFromEuler(angle(.93,hand.side*.19,hand.side*.28))
+    hand.fingers.palm.quaternion.copy(open.slerp(gripRotation,contact)).premultiply(wrist)
+    hand.fingers.poleCurl=.16+.64*between(contact,.68,1)
+    grip(hand.fingers,hand.fingers.poleCurl)
 
-    const flourish=envelope(phase,.10,.27,.39,.61)
-    const free=v(-.25-.125*flourish,.15+.39*flourish,.16+.13*returnStep)
-    reach(figure.joints[1],free,angle(1.47-1.10*flourish,-.27,.45+flourish*.31),v(-1,-.55,.44))
-    grip(figure.joints[1].fingers,.34-.20*flourish)
-    expression(figure,time*1000,.05-.12*accent,-.075+Math.sin(beat+.9)*.26)
+    const sweep=envelope(phase,.11,.31,.43,.70)
+    const freeTarget=v(free.side*(.215+.171*sweep),-.021+.345*sweep,.155+.10*flourish)
+    reach(free,freeTarget,angle(2.67-1.29*sweep,-free.side*(.78-.38*sweep),-free.side*.16),
+      v(free.side*.83,-.65,.38))
+    grip(free.fingers,.46-.14*sweep)
+    expression(figure,time*1000,.034+sway*.025,direction*(.11-.22*flourish))
   }
   return {avatar,firstPerson,pose,expression,dance}
 }

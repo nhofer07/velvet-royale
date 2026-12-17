@@ -801,16 +801,18 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   box(scene,.09,2.17,4.48,8.05,1.22,4.72,rail)
   box(scene,.10,.018,4.48,8.002,2.30,4.72,pale)
   const dancers=[]
+  const revueFloor=.185, poleRadius=.034
+  const revueStarted=performance.now()
   for(const [index,color] of [0xc65a8a,0x268b86,0xba8641].entries()){
     const x=7.02, z=3.34+index*1.38
-    cyl(scene,.034,.034,2.64,x,.19+1.32,z,polished,18)
+    cyl(scene,poleRadius,poleRadius,2.64,x,.19+1.32,z,polished,18)
     cyl(scene,.139,.160,.034,x,.207,z,polished,24)
     tor(scene,.50,.017,x,.204,z,mat(color,.11,.42,color,.32))
     const figure=avatar(x+.09,z-.35,color,false,false,['amber','jade','rose'][index])
-    figure.o.position.y=.185
+    figure.o.position.y=revueFloor
     figure.o.rotation.y=-Math.PI/2
     figure.circle.visible=false
-    dancers.push({figure,pole:new T.Vector3(x,0,z),base:figure.o.position.clone()})
+    dancers.push({figure,pole:new T.Vector3(x,0,z)})
     lamp(scene,x-.36,2.73,z,[0xff74b0,0x8bf5e9,0xffcb71][index],8,4)
   }
   sign(scene,'VELVET REVUE','BÜHNE','#f8c5c6',7.99,2.63,4.72,3.10,.66).rotation.y=-Math.PI/2
@@ -1343,7 +1345,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       }else controlTouch=null
     }
     actors.firstPerson(gesture,tableTop,interaction)
-    dancers.forEach(({figure,pole,base},index)=>actors.dance(figure,elapsed*.78+index*2.1,pole,base))
+    dancers.forEach(({figure,pole},index)=>actors.dance(figure,(now-revueStarted)/1000,pole,revueFloor,index,poleRadius))
     renderer.render(scene,activeCamera())
   })
   function walkToStation(game,chair){

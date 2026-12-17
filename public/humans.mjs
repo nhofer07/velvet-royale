@@ -160,6 +160,8 @@ export function prepareHumans(data){
     const {points}=model
     const arms=sideNames.map(side=>{
       const upper=joints['upperarm01.'+side], lower=joints['lowerarm01.'+side], wrist=joints['wrist.'+side]
+      const palmRest=basisForPalm(points,side)
+      const flexAxis=vector(1,0,0).applyQuaternion(palmRest.clone().invert())
       const bones=Array.from({length:5},(_,finger)=>Array.from({length:3},(_,joint)=>joints['finger'+(finger+1)+'-'+(joint+1)+'.'+side]))
       return {
         upper,lower,wrist,bones,
@@ -167,7 +169,7 @@ export function prepareHumans(data){
         upperLength:lower.position.length(),lowerLength:wrist.position.length(),
         upperRest:new T.Quaternion().setFromUnitVectors(lower.position.clone().normalize(),down),
         lowerRest:new T.Quaternion().setFromUnitVectors(wrist.position.clone().normalize(),down),
-        palmRest:basisForPalm(points,side)
+        palmRest,flexAxis
       }
     })
     const legs=sideNames.map(side=>{
@@ -204,7 +206,12 @@ export function articulateHuman(figure){
     rig.bones.forEach((finger,digit)=>{
       const bend=digit===0?fingers.thumb.rotation.x:fingers.fingers[digit-1].root.rotation.x
       const tip=digit===0?bend:fingers.fingers[digit-1].tip.rotation.x
-      for(const [joint,bone] of finger.entries()) bone.rotation.x=(joint===0?bend:tip*.58)*(index===0?-1:1)
+      for(const [joint,bone] of finger.entries()){
+        if(fingers.poleCurl!==undefined){
+          const curl=fingers.poleCurl*(digit===0?.60:1)*(joint===0?.86:joint===1?1.19:.64)
+          bone.quaternion.setFromAxisAngle(rig.flexAxis,curl)
+        }else bone.rotation.x=(joint===0?bend:tip*.58)*(index===0?-1:1)
+      }
     })
   })
   human.legs.forEach((rig,index)=>{
