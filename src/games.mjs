@@ -1,0 +1,157 @@
+import {drinks,roundMs,denominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
+
+export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null})
+export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
+export { roundMs }
+export const roundNumber = () => Math.floor(Date.now()/roundMs)
+const random = max => {
+  const values = new Uint32Array(1)
+  const limit = 2 ** 32 - (2 ** 32 % max)
+  do { crypto.getRandomValues(values) } while (values[0] >= limit)
+  return values[0] % max
+}
+export const token = (length = 32) => Array.from(crypto.getRandomValues(new Uint8Array(length)), b => b.toString(16).padStart(2,'0')).join('')
+export const invite = () => Array.from({length:6}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[random(32)]).join('')
+export const wheel = async (secret, round) => {
+  const enc = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign'])
+  const bytes = await crypto.subtle.sign('HMAC', key, enc.encode(String(round)))
+  return new DataView(bytes).getUint32(0) % 37
+}
+const slots = ['◇','7','♛','♠','★','●']
+export const shuffledDeck = () => {
+  const cards = Array.from({length:52}, (_,i) => i)
+  for (let i=51;i>0;i--) { const j=random(i+1); [cards[i],cards[j]]=[cards[j],cards[i]] }
+  return cards
+}
+export const blackjackValue = cards => {
+  let total=0, aces=0
+  for (const card of cards) {
+    const rank = card % 13 + 1
+    total += rank === 1 ? 11 : Math.min(rank,10)
+    if(rank === 1) aces++
+  }
+  while(total>21 && aces>0) { total-=10; aces-- }
+  return total
+}
+const finish = (s, game, bet, payout, detail) => {
+  s.chips+=payout
+  s.rounds++
+  if(payout>bet) s.wins++
+  s.last = {game, net:payout-bet, ...detail, at:Date.now()}
+}
+const roulette = (s, bets, number) => {
+  const color = number===0 ? 'zero' : reds.has(number) ? 'red' : 'black'
+  const bet=bets.reduce((total,row)=>total+row.bet,0)
+  const payout=bets.reduce((total,row)=>total+row.bet*rouletteMultiplier(row.choice,number),0)
+  finish(s,'roulette',bet,payout,{number,color})
+}
+export async function collect(s) {
+  if(!s.pending || s.pending.round >= roundNumber()) return false
+  const {bet,choice,bets,round,secret} = s.pending
+  roulette(s, bets??[{bet,choice}], await wheel(secret,round))
+  s.pending=null
+  return true
+}
+export function blackjackPayout(bet,player,dealer){
+  const p=blackjackValue(player), d=blackjackValue(dealer)
+  const natural=p===21&&player.length===2
+  const houseNatural=d===21&&dealer.length===2
+  if(p>21 || houseNatural&&!natural) return 0
+  if(natural&&!houseNatural) return bet*2.5
+  if(d>21||p>d) return bet*2
+  return p===d?bet:0
+}
+const settleHand = (s, stood) => {
+  const h=s.hand
+  if(stood && blackjackValue(h.player)<=21) while(blackjackValue(h.dealer)<17) h.dealer.push(h.deck.pop())
+  finish(s,'blackjack',h.bet,blackjackPayout(h.bet,h.player,h.dealer),
+    {player:h.player,dealer:h.dealer,p:blackjackValue(h.player),d:blackjackValue(h.dealer)})
+  s.hand=null
+}
+export function gameAction(s, data, room) {
+  const {action,bet,choice}=data
+  if(action==='drink'){
+    const drink=Object.hasOwn(drinks,choice)?drinks[choice]:null
+    if(!drink || s.chips<drink.price) return 'Für dieses Getränk reichen die Chips nicht.'
+    const now=Date.now()
+    const active=s.buzz?.until>now?s.buzz:null
+    s.chips-=drink.price
+    s.buzz={level:Math.min(4.5,(active?.level??0)+drink.strength),
+      until:now+Math.min(30000,(active?active.until-now:0)+drink.seconds*1000),choice}
+    return
+  }
+  if(action==='reset') {
+    if(s.chips>=10 || s.hand || s.pending || s.blackjackRoom) return 'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.'
+    s.chips=1000
+    s.resets++
+    s.last=null
+    s.buzz=null
+    return
+  }
+  if(action==='hit'||action==='stand') {
+    if(!s.hand) return 'Starte zuerst eine Hand.'
+    if(action==='hit') {
+      s.hand.player.push(s.hand.deck.pop())
+      const p=blackjackValue(s.hand.player)
+      if(p>=21) settleHand(s,p===21)
+    } else settleHand(s,true)
+    return
+  }
+  if(action==='roulette') {
+    const now=Date.now(), opened=roundNumber()*roundMs
+    if(room && room.created<opened && now<opened+wheelMs) return 'Setzschluss. Warte, bis die Kugel liegt.'
+    const wagers=Array.isArray(data.bets)?data.bets:[{bet,choice}]
+    const round=roundNumber()
+    const active=s.pending
+    if(s.hand || active && (!room || !data.add || active.round!==round || active.secret!==room.secret))
+      return 'Schließe zuerst deine aktive Runde ab.'
+    const previous=active?(active.bets??[{choice:active.choice,bet:active.bet}]):[]
+    if(!wagers.length || previous.length+wagers.length>16 ||
+      wagers.some(b=>!b||!denominations.includes(b.bet)||!Object.hasOwn(feltFields,b.choice)))
+      return 'Wähle ein freies Wettfeld und einen gültigen Chip.'
+    const price=wagers.reduce((total,b)=>total+b.bet,0)
+    if(price>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
+    const bets=previous.concat(wagers.map(w=>({choice:w.choice,bet:w.bet})))
+    s.chips-=price
+    if(room) s.pending={round,bet:(active?.bet??0)+price,choice:bets[0].choice,bets,secret:room.secret}
+    else roulette(s,bets,random(37))
+    return
+  }
+  if(!['slots','blackjack'].includes(action)) return 'Unbekanntes Spiel.'
+  if(s.hand || s.pending || action==='blackjack'&&s.blackjackRoom) return 'Schließe zuerst deine aktive Runde ab.'
+  if(action==='slots'&&data.variant!==undefined){
+    const variant=data.variant
+    if(!Object.hasOwn(cabinetGames,variant)) return 'Dieses Spiel gibt es am Automaten nicht.'
+    const free=variant==='vault'&&s.freeVault?.remaining>0
+    const stake=free?s.freeVault.bet:bet
+    if(!denominations.includes(stake)||!free&&stake>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
+    if(free) s.freeVault.remaining--
+    else s.chips-=stake
+    const stops=Array.from({length:5},()=>random(cabinetGames[variant].symbols.length))
+    const grid=cabinetGrid(variant,stops)
+    const wins=cabinetWins(variant,grid)
+    const multiplier=wins.reduce((total,win)=>total+win.multiplier,0)
+    const awarded=variant==='vault'&&grid[1].filter(symbol=>symbol==='✧').length>=3?3:0
+    if(awarded) s.freeVault={bet:stake,remaining:Math.min(12,(s.freeVault?.remaining??0)+awarded)}
+    finish(s,'slots',free?0:stake,stake*multiplier,{variant,stops,grid,reels:grid[1],wins,awarded,free})
+    return
+  }
+  if(!denominations.includes(bet) || bet>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
+  s.chips-=bet
+  if(action==='slots') {
+    const reels=[slots[random(6)],slots[random(6)],slots[random(6)]]
+    const distinct=new Set(reels).size
+    const multiplier=distinct===1 ? (reels[0]==='7'?30:12) : distinct===2 ? 1 : 0
+    finish(s,'slots',bet,bet*multiplier,{reels})
+  } else {
+    const cards=shuffledDeck()
+    s.hand={bet, deck:cards, player:[cards.pop(),cards.pop()],dealer:[cards.pop(),cards.pop()]}
+    if(blackjackValue(s.hand.player)===21 || blackjackValue(s.hand.dealer)===21) settleHand(s,false)
+  }
+}
+export const visibleState = s => ({
+  ...s,
+  hand:s.hand && {bet:s.hand.bet,player:s.hand.player,p:blackjackValue(s.hand.player),dealer:[s.hand.dealer[0]]},
+  pending:s.pending && {round:s.pending.round,bet:s.pending.bet,choice:s.pending.choice,bets:s.pending.bets}
+})

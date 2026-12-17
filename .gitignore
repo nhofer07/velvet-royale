@@ -1,0 +1,5 @@
+dist/
+*.sqlite*
+data/
+.DS_Store
+.openai/hosting.json

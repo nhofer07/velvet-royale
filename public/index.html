@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111019">
+<meta name="description" content="Velvet Royale ist ein begehbares 3D-Casino mit virtuellen Chips und privaten Gruppen.">
+<title>Velvet Royale · 3D Casino</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+<header class="masthead">
+  <a class="wordmark" href="/" aria-label="Velvet Royale Start"><span class="emblem">♠</span><span>VELVET <i>ROYALE</i><small>3D CASINO CLUB</small></span></a>
+  <div class="top-actions">
+    <div class="wallet" aria-label="Chipguthaben"><b class="chip-icon">◈</b><span><small>GUTHABEN</small><strong id="balance">1.000</strong></span></div>
+    <button class="top-button" id="open-room"><span>♣</span> Gruppe</button>
+    <button class="top-button profile-button" id="open-profile"><span class="mini-avatar">V</span><span id="profile-label">Profil</span></button>
+  </div>
+</header>
+<main class="layout">
+  <section class="viewport" id="viewport" aria-label="Begehbare 3D-Casinohalle">
+    <div id="world"></div>
+    <div class="scene-vignette"></div><div id="buzz-effect" hidden></div><div id="crosshair" aria-hidden="true"></div>
+    <div class="scene-heading"><div class="eyebrow"><span class="live-dot"></span><span id="floor-status">CASINO GEÖFFNET</span></div><h1>Die Royale <i>Spielhalle.</i></h1></div>
+    <div id="labels"></div>
+    <div class="scene-footer">
+      <div class="movement" aria-label="Steuerung"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Laufen</span><span><kbd>E</kbd> Sitzen</span><span class="pointer-tip" id="look-hint">Klick oder Ziehen · Umschauen</span></div>
+      <button id="table-recenter" class="second-button" aria-keyshortcuts="T" aria-pressed="false" hidden>Tischblick (T)</button>
+    </div>
+    <div id="station-hud" hidden><div id="station-speaker"></div><div id="station-timer" role="timer" hidden></div><div id="station-text" role="status"></div><div id="station-actions"></div></div>
+    <button id="near" class="gold-button seat-prompt" hidden></button>
+    <div id="scene-error" class="scene-error" hidden>Die 3D-Ansicht konnte nicht starten. Die Spiele sind über die Spielauswahl erreichbar.</div>
+  </section>
+  <aside class="side">
+    <div class="side-heading"><div class="eyebrow">SPIELHALLE</div><h2>Dein nächstes Spiel</h2></div>
+    <div class="stations">
+      <button class="station slots" data-open="slots"><span class="station-icon">7</span><span><strong>Slots</strong><small>3 Walzen</small></span><i>›</i></button>
+      <button class="station vault" data-open="slots" data-chair="slots-2"><span class="station-icon">✷</span><span><strong>Sternengruft</strong><small>3 Spiele am Automaten</small></span><i>›</i></button>
+      <button class="station roulette" data-open="roulette"><span class="station-icon">◉</span><span><strong>Roulette</strong><small>Europäisches Roulette</small></span><i>›</i></button>
+      <button class="station blackjack" data-open="blackjack"><span class="station-icon">♠</span><span><strong>Blackjack</strong><small>Gegen den Dealer</small></span><i>›</i></button>
+      <button class="station bar" data-open="bar"><span class="station-icon">◒</span><span><strong>Velvet Bar</strong><small>Getränke gegen Chips</small></span><i>›</i></button>
+    </div>
+    <button class="group-tile" id="group-tile"><span class="group-icon">♣</span><span><strong id="group-title">Zusammen spielen</strong><small id="group-caption">Gruppe per Code beitreten</small></span><i>›</i></button>
+    <div class="side-footer"><span>Virtuelle Chips</span><button id="sound" aria-pressed="false">Ton aus</button></div>
+  </aside>
+</main>
+</div>
+<dialog id="dialog"><div id="dialog-body"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/app.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,267 @@
+import {sharedBlackjack} from './shared-blackjack.mjs'
+import {wheelMs} from '../public/effects.mjs'
+import {newState,token,invite,collect,gameAction,visibleState,roundNumber,roundMs,wheel,reds} from './games.mjs'
+
+const week=7*24*3600
+const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}})
+const fail=(error,status=400)=>json({error},status)
+const encode=new TextEncoder()
+const passwordHash=async (password,salt)=>{
+  const key=await crypto.subtle.importKey('raw',encode.encode(password),'PBKDF2',false,['deriveBits'])
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:encode.encode(salt),iterations:salt.startsWith('v2:')?100000:120000,hash:'SHA-256'},key,256)
+  return [...new Uint8Array(bits)].map(b=>b.toString(16).padStart(2,'0')).join('')
+}
+const cookie=(value,age,secure)=>`velvet=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure?'; Secure':''}`
+const equal=(a,b)=>{
+  if(a.length!==b.length) return false
+  let difference=0
+  for(let i=0;i<a.length;i++) difference|=a.charCodeAt(i)^b.charCodeAt(i)
+  return difference===0
+}
+const loginLimit=new Map()
+const validSeat=seat=>typeof seat==='string' && /^(slots|roulette|blackjack|bar)-[0-2]$/.test(seat)
+const seatLifetime=12000
+export async function api(req,db,hosted=false) {
+  const url=new URL(req.url)
+  const route=url.pathname.slice(5)
+  const select=(sql,...args)=>db.prepare(sql).bind(...args).first()
+  const run=(sql,...args)=>db.prepare(sql).bind(...args).run()
+  const secure=hosted || url.protocol==='https:'
+  const session=req.headers.get('Cookie')?.match(/(?:^|;\s*)velvet=([0-9a-f]{64})(?:;|$)/)?.[1]
+  if(req.method!=='GET' && req.headers.get('Origin') && req.headers.get('Origin')!==url.origin) return fail('Ungültiger Ursprung.',403)
+  const read=async ()=>{
+    if(!req.headers.get('Content-Type')?.includes('application/json')) throw new Error('content type')
+    const body=await req.text()
+    if(body.length>(route==='signal'?13500:2048)) throw new Error('too large')
+    return JSON.parse(body)
+  }
+  if(req.method==='POST' && ['register','login','guest'].includes(route)) {
+    const scope=(req.headers.get('CF-Connecting-IP') || 'local') + ':' + route
+    const now=Date.now()
+    const old=loginLimit.get(scope)
+    const limit=old && old.until>now ? old : {count:0,until:now+60000}
+    if(loginLimit.size>2500) for(const [k,v] of loginLimit) if(v.until<=now) loginLimit.delete(k)
+    if(loginLimit.size<3000 || old) loginLimit.set(scope,limit)
+    if(++limit.count>25) return fail('Zu viele Versuche. Warte kurz.',429)
+    const {name,password}=await read().catch(()=>({}))
+    let profile
+    if(route==='guest') {
+      const guestName=typeof name==='string' && /^[\p{L}\p{N} _-]{2,20}$/u.test(name.trim()) ? name.trim() : 'Gast'
+      const id=token(16)
+      await run('INSERT INTO profiles(id,handle,name,state) VALUES(?,?,?,?)',id,'guest:'+id,guestName,JSON.stringify(newState()))
+      profile=await select('SELECT * FROM profiles WHERE id=?',id)
+    } else {
+      if(typeof name!=='string' || !/^[\p{L}\p{N} _-]{2,20}$/u.test(name.trim()) || typeof password!=='string' || password.length<8 || password.length>100) return fail('Profilname mit 2–20 Zeichen und Passwort mit 8–100 Zeichen eingeben.')
+      const handle=name.trim().toLowerCase()
+      profile=await select('SELECT * FROM profiles WHERE handle=?',handle)
+      if(route==='register') {
+        if(profile) return fail('Dieser Profilname ist schon vergeben.',409)
+        const id=token(16), salt='v2:'+token(16)
+        const hash=await passwordHash(password,salt)
+        const result=await run('INSERT INTO profiles(id,handle,name,password,salt,state) VALUES(?,?,?,?,?,?) ON CONFLICT(handle) DO NOTHING',id,handle,name.trim(),hash,salt,JSON.stringify(newState()))
+        if(!result.meta.changes) return fail('Dieser Profilname ist schon vergeben.',409)
+        profile=await select('SELECT * FROM profiles WHERE id=?',id)
+      } else {
+        const hash=await passwordHash(password,profile?.salt??'v2:not-a-profile')
+        if(!profile?.password || !equal(hash,profile.password)) return fail('Profilname oder Passwort stimmt nicht.',401)
+      }
+    }
+    const key=token()
+    await run('INSERT INTO sessions VALUES(?,?,?)',key,profile.id,Date.now()+week*1000)
+    return json(await snapshot(profile),200,{'Set-Cookie':cookie(key,week,secure)})
+  }
+  if(req.method==='POST' && route==='logout') {
+    if(session) {
+      await run('DELETE FROM room_seats WHERE profile=(SELECT profile FROM sessions WHERE token=?)',session)
+      await run('DELETE FROM presence WHERE profile=(SELECT profile FROM sessions WHERE token=?)',session)
+      await run('DELETE FROM sessions WHERE token=?',session)
+    }
+    return json({},200,{'Set-Cookie':cookie('',0,secure)})
+  }
+  const profile=session ? await select('SELECT p.* FROM profiles p JOIN sessions s ON p.id=s.profile WHERE s.token=? AND s.expiry>?',session,Date.now()) : null
+  if(!profile) return route==='me' && req.method==='GET' ? json({profile:null}) : fail('Bitte melde dich an.',401)
+  async function snapshot(p) {
+    for(let i=0;i<4;i++) {
+      const s=JSON.parse(p.state)
+      if(!await collect(s) || await save(p,s)) return packet(p,s)
+      p=await select('SELECT * FROM profiles WHERE id=?',p.id)
+    }
+    return packet(p,JSON.parse(p.state))
+  }
+  function packet(p,s) {
+    return {profile:{id:p.id,name:p.name,guest:!p.password}, state:visibleState(s), room:p.room, serverTime:Date.now()}
+  }
+  async function save(p,s) {
+    const result=await run('UPDATE profiles SET state=?,version=version+1 WHERE id=? AND version=?',JSON.stringify(s),p.id,p.version)
+    return result.meta.changes===1
+  }
+  if(req.method==='GET' && route==='me'){
+    const lockedRoom=JSON.parse(profile.state).blackjackRoom
+    if(lockedRoom) await sharedBlackjack(db,lockedRoom)
+    return json(await snapshot(lockedRoom?await select('SELECT * FROM profiles WHERE id=?',profile.id):profile))
+  }
+  if(req.method!=='POST') return fail('Route nicht gefunden.',404)
+  const data=await read().catch(()=>null)
+  if(!data || typeof data!=='object') return fail('Ungültige Eingabe.')
+  if(route==='upgrade') {
+    const {name,password}=data
+    if(profile.password) return fail('Dieses Profil ist schon registriert.')
+    if(typeof name!=='string' || !/^[\p{L}\p{N} _-]{2,20}$/u.test(name.trim()) || typeof password!=='string' || password.length<8 || password.length>100) return fail('Profilname mit 2–20 Zeichen und Passwort mit 8–100 Zeichen eingeben.')
+    const salt='v2:'+token(16), hash=await passwordHash(password,salt)
+    try {
+      const result=await run('UPDATE profiles SET name=?,handle=?,password=?,salt=? WHERE id=? AND password IS NULL',name.trim(),name.trim().toLowerCase(),hash,salt,profile.id)
+      if(!result.meta.changes) return fail('Dieses Profil ist schon registriert.',409)
+    } catch { return fail('Dieser Profilname ist schon vergeben.',409) }
+    return json(await snapshot(await select('SELECT * FROM profiles WHERE id=?',profile.id)))
+  }
+  if(route==='blackjack-table'){
+    if(!profile.room) return fail('Erstelle zuerst eine Gruppe oder tritt einer bei.')
+    if(!['bet','hit','hold','view'].includes(data.action)) return fail('Ungültiger Spielzug.')
+    const command=data.action==='view'?null:data.action
+    let chair
+    if(command){
+      const own=await select("SELECT seat FROM room_seats WHERE room=? AND profile=? AND seat LIKE 'blackjack-%' AND at>?",
+        profile.room,profile.id,Date.now()-seatLifetime)
+      if(!own) return fail('Setz dich zuerst an den Blackjack-Tisch.',409)
+      chair=own.seat
+    }
+    const result=await sharedBlackjack(db,profile.room,profile,command,{...data,chair})
+    const fresh=await select('SELECT * FROM profiles WHERE id=?',profile.id)
+    return json({...await snapshot(fresh),blackjackTable:result.table,error:result.error})
+  }
+  if(route==='game') {
+    let owner=profile
+    let state=JSON.parse(profile.state)
+    if(state.blackjackRoom){
+      await sharedBlackjack(db,state.blackjackRoom)
+      owner=await select('SELECT * FROM profiles WHERE id=?',profile.id)
+      state=JSON.parse(owner.state)
+    }
+    // Existing solo hands stay playable. New group hands are funded at the common table.
+    if(profile.room&&data.action==='blackjack') return fail('Setze am gemeinsamen Blackjack-Tisch.',409)
+    const collected=await collect(state)
+    const room=profile.room && data.action==='roulette' ? await select('SELECT secret,created FROM rooms WHERE code=?',profile.room) : null
+    const error=gameAction(state,data,room)
+    if(error && !collected) return fail(error)
+    if(!await save(owner,state)) return fail('Dein Spielstand hat sich geändert. Versuche es erneut.',409)
+    if(error) return fail(error)
+    return json(packet(owner,state))
+  }
+  if(['create','join','leave'].includes(route)) {
+    let code=null
+    if(route==='create') {
+      for(let i=0;i<8;i++) {
+        const candidate=invite()
+        const result=await run('INSERT INTO rooms VALUES(?,?,?) ON CONFLICT(code) DO NOTHING',candidate,token(),Date.now())
+        if(result.meta.changes) { code=candidate; break }
+      }
+      if(!code) return fail('Die Gruppe konnte nicht erstellt werden.',503)
+    } else if(route==='join') {
+      code=typeof data.code==='string' ? data.code.trim().toUpperCase() : ''
+      if(!/^[A-Z2-9]{6}$/.test(code) || !await select('SELECT code FROM rooms WHERE code=?',code)) return fail('Gruppe nicht gefunden. Prüfe den sechsstelligen Code.',404)
+    }
+    await run('UPDATE profiles SET room=? WHERE id=?',code,profile.id)
+    await run('DELETE FROM presence WHERE profile=?',profile.id)
+    await run('DELETE FROM room_seats WHERE profile=?',profile.id)
+    profile.room=code
+    return json(await snapshot(profile))
+  }
+  if(route==='sit') {
+    if(!validSeat(data.seat)) return fail('Diesen Sitzplatz gibt es nicht.')
+    if(!profile.room) return json({seat:data.seat})
+    const now=Date.now()
+    const own=await select('SELECT seat,at FROM room_seats WHERE profile=?',profile.id)
+    if(own && own.seat!==data.seat && own.at>now-seatLifetime) return fail('Steh zuerst von deinem Platz auf.',409)
+    await run('DELETE FROM room_seats WHERE profile=? AND at<=?',profile.id,now-seatLifetime)
+    if(data.seat.startsWith('blackjack-')) await sharedBlackjack(db,profile.room)
+    const claim=await run(`INSERT OR IGNORE INTO room_seats(room,seat,profile,at)
+      SELECT room,?,id,? FROM profiles WHERE id=? AND room=? AND NOT EXISTS (
+        SELECT 1 FROM blackjack_tables t,json_each(t.state,'$.players') player
+        WHERE t.room=profiles.room AND json_extract(t.state,'$.phase')<>'settled'
+          AND json_extract(player.value,'$.seat')=? AND json_extract(player.value,'$.id')<>profiles.id)
+      ON CONFLICT(room,seat) DO UPDATE SET profile=excluded.profile,at=excluded.at
+      WHERE room_seats.profile=excluded.profile OR room_seats.at<=?`,data.seat,now,profile.id,profile.room,data.seat,now-seatLifetime)
+    if(!claim.meta.changes) return fail('Dieser Platz ist schon besetzt.',409)
+    return json({seat:data.seat})
+  }
+  if(route==='stand') {
+    if(profile.room) await run('DELETE FROM room_seats WHERE profile=? AND room=?',profile.id,profile.room)
+    return json({seat:null})
+  }
+  if(route==='signal') {
+    const {peer,link,kind,sdp}=data
+    if(!profile.room || typeof peer!=='string' || !/^[0-9a-f]{32}$/.test(peer) || peer===profile.id
+      || typeof link!=='string' || !/^[0-9a-f-]{36}$/.test(link)
+      || !['offer','answer'].includes(kind) || typeof sdp!=='string' || !sdp.startsWith('v=0') || sdp.length>12000)
+      return fail('Ungültiges Verbindungssignal.')
+    const now=Date.now()
+    const result=await run(`INSERT INTO rtc_signals(id,room,sender,recipient,kind,data,at)
+      SELECT ?,p.room,?,p.id,?,?,? FROM profiles p WHERE p.id=? AND p.room=?
+      ON CONFLICT(id) DO NOTHING`,link+':'+kind,profile.id,kind,sdp,now,peer,profile.room)
+    if(result.meta.changes===0) return fail('Spieler ist nicht mehr in der Gruppe.',409)
+    await run('DELETE FROM rtc_signals WHERE room=? AND at<?',profile.room,now-45000)
+    return json({})
+  }
+  if(route==='presence') {
+    if(!profile.room) return json({...await snapshot(profile),players:[]})
+    const bound=(v,min,max)=>typeof v==='number' && Number.isFinite(v) ? Math.min(max,Math.max(min,v)) : 0
+    const now=Date.now()
+    const sample=(v,min,max)=>Math.round(bound(v,min,max)*100)/100
+    const x=sample(data.x,-10.56,10.56), z=sample(data.z,-6.05,7.25)
+    const heading=sample(data.heading,-Math.PI,Math.PI), moving=Number(data.moving===true)
+    const upsert=db.prepare(`INSERT INTO presence(profile,room,name,x,z,at,heading,moving)
+      SELECT id,room,name,?,?,?,?,? FROM profiles WHERE id=? AND room=?
+      ON CONFLICT(profile) DO UPDATE SET room=excluded.room,name=excluded.name,
+        x=excluded.x,z=excluded.z,at=excluded.at,heading=excluded.heading,moving=excluded.moving
+      WHERE presence.at<=excluded.at AND (presence.room<>excluded.room OR presence.name<>excluded.name
+        OR presence.x<>excluded.x OR presence.z<>excluded.z OR presence.heading<>excluded.heading
+        OR presence.moving<>excluded.moving OR presence.at<excluded.at-3000)`).bind(x,z,now,heading,moving,profile.id,profile.room)
+    const peers=db.prepare(`SELECT p.profile AS id,p.name,p.x,p.z,p.heading,p.moving,p.at,s.seat,
+        CASE WHEN s.seat LIKE 'slots-%' AND json_extract(pr.state,'$.last.game')='slots'
+          AND json_extract(pr.state,'$.last.at')>? THEN json_extract(pr.state,'$.last') END AS slotResult
+      FROM presence p LEFT JOIN room_seats s ON s.room=p.room AND s.profile=p.profile AND s.at>?
+      JOIN profiles pr ON pr.id=p.profile
+      WHERE p.room=? AND p.at>? ORDER BY (p.profile=?) DESC,p.at DESC LIMIT 21`).bind(now-2400,now-seatLifetime,profile.room,now-9500,profile.id)
+    const commands=[upsert]
+    if(validSeat(data.seat)) commands.push(db.prepare(`UPDATE room_seats SET at=?
+      WHERE room=? AND seat=? AND profile=? AND at BETWEEN ? AND ?`).bind(now,profile.room,data.seat,profile.id,now-seatLifetime,now-2800))
+    const playerIndex=commands.push(peers)-1
+    if(data.rtc===true) commands.push(db.prepare(`SELECT id,sender,kind,data AS sdp
+      FROM rtc_signals WHERE room=? AND recipient=? AND at>? ORDER BY at DESC LIMIT 20`).bind(profile.room,profile.id,now-40000))
+    const results=await db.batch(commands)
+    const result=results[playerIndex]
+    const signals=results[playerIndex+1]?.results
+    const yourSeat=result.results.find(p=>p.id===profile.id)?.seat??null
+    const players=result.results.filter(p=>p.id!==profile.id).map(player=>{
+      const {slotResult,...identity}=player
+      const slot=slotResult?JSON.parse(slotResult):null
+      return {...identity,slotResult:slot?{at:slot.at,reels:slot.reels,variant:slot.variant,stops:slot.stops,wins:slot.wins,age:now-slot.at}:null}
+    })
+    const marked=JSON.parse(profile.state).blackjackRoom
+    let blackjack={}, owner=profile
+    if(marked && marked!==profile.room){
+      const fund=await sharedBlackjack(db,marked)
+      if(fund.table?.phase==='settled') owner=await select('SELECT * FROM profiles WHERE id=?',profile.id)
+    }
+    if(data.blackjack===true || marked===profile.room){
+      const shared=await sharedBlackjack(db,profile.room)
+      blackjack={blackjackTable:shared.table}
+      if(marked===profile.room && shared.table?.phase==='settled') owner=await select('SELECT * FROM profiles WHERE id=?',profile.id)
+    }
+    const packet=await snapshot(owner)
+    const closed=roundNumber()-1
+    let table=null, rouletteWindow
+    if(data.tableRound!==closed) {
+      const currentRoom=await select('SELECT secret,created FROM rooms WHERE code=?',profile.room)
+      const starts=(closed+1)*roundMs
+      rouletteWindow={closes:starts+roundMs,opens:currentRoom?.created<starts?starts+wheelMs:starts}
+      if(currentRoom && currentRoom.created<starts) {
+        const number=await wheel(currentRoom.secret,closed)
+        table={round:closed,starts,number,color:number===0?'zero':reds.has(number)?'red':'black'}
+      }
+    }
+    return json({...packet,...blackjack,players,yourSeat,signals,tableRound:closed,table,rouletteWindow,serverTime:Date.now()})
+
+  }
+  return fail('Route nicht gefunden.',404)
+}

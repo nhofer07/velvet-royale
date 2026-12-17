@@ -1,0 +1,105 @@
+const settling=(pc,time)=>new Promise(resolve=>{
+  if(pc.iceGatheringState==='complete'){resolve();return}
+  const done=()=>{clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',changed);resolve()}
+  const changed=()=>{if(pc.iceGatheringState==='complete') done()}
+  const timer=setTimeout(done,time)
+  pc.addEventListener('icegatheringstatechange',changed)
+})
+
+export function roomRealtime(self, publish, onMove, onLinks){
+  const peers=new Map(), seen=new Set()
+  let motionCount=0, packet=null, signature='', sentAt=0
+  const report=()=>onLinks(Array.from(peers.values()).filter(peer=>peer.channel?.readyState==='open').length)
+
+  function prepare(id, link) {
+    const old=peers.get(id)
+    if(old) old.pc?.close()
+    const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]})
+    const peer={id,link,pc,until:Date.now()+14000,sequence:-1}
+    peers.set(id,peer)
+    pc.onconnectionstatechange=()=>{
+      if(['failed','closed','disconnected'].includes(pc.connectionState)) report()
+    }
+    pc.ondatachannel=e=>channel(peer,e.channel)
+    return peer
+  }
+
+  function channel(peer,dc) {
+    peer.channel=dc
+    dc.onopen=()=>{
+      report()
+      if(packet) dc.send(packet)
+    }
+    dc.onclose=report
+    dc.onmessage=event=>{
+      if(peers.get(peer.id)!==peer || typeof event.data!=='string' || event.data.length>190) return
+      try{
+        const {id,x,z,heading,moving}=JSON.parse(event.data)
+        if(!Number.isSafeInteger(id)||id<=peer.sequence||![x,z,heading].every(Number.isFinite)
+          ||Math.abs(x)>10.6||z< -6.1||z>7.3||Math.abs(heading)>3.15||typeof moving!=='boolean') return
+        peer.sequence=id
+        onMove(peer.id,{x,z,heading,moving})
+      }catch{}
+    }
+  }
+
+  async function send(peer,kind){
+    const pc=peer.pc
+    const desc=kind==='offer'?await pc.createOffer():await pc.createAnswer()
+    await pc.setLocalDescription(desc)
+    await settling(pc,1550)
+    if(peers.get(peer.id)===peer && pc.localDescription)
+      await publish({peer:peer.id,link:peer.link,kind,sdp:pc.localDescription.sdp})
+  }
+
+  async function offer(id){
+    const peer=prepare(id,crypto.randomUUID())
+    channel(peer,peer.pc.createDataChannel('casino-motion',{ordered:false,maxRetransmits:0}))
+    await send(peer,'offer')
+  }
+
+  async function receive(signal,active){
+    if(seen.has(signal.id)||!active.has(signal.sender)) return
+    seen.add(signal.id)
+    if(seen.size>280) seen.delete(seen.values().next().value)
+    const link=signal.id.split(':')[0]
+    if(signal.kind==='offer' && self>signal.sender){
+      const peer=prepare(signal.sender,link)
+      await peer.pc.setRemoteDescription({type:'offer',sdp:signal.sdp})
+      await send(peer,'answer')
+    }else if(signal.kind==='answer'){
+      const peer=peers.get(signal.sender)
+      if(peer?.link===link && peer.pc.signalingState==='have-local-offer')
+        await peer.pc.setRemoteDescription({type:'answer',sdp:signal.sdp})
+    }
+  }
+
+  return {
+    update(players,signals=[]){
+      const active=new Set(players.map(player=>player.id))
+      for(const [id,peer] of peers) if(!active.has(id)){
+        peers.delete(id);peer.pc.close();report()
+      }
+      for(const signal of signals) void receive(signal,active).catch(()=>{})
+      for(const id of active){
+        if(self>=id) continue
+        const peer=peers.get(id)
+        if(!peer || peer.channel?.readyState!=='open'&&peer.until<Date.now()) void offer(id).catch(()=>{})
+      }
+    },
+    motion(position){
+      const {x,z,heading,moving}=position
+      const values={x:+x.toFixed(3),z:+z.toFixed(3),heading:+heading.toFixed(3),moving}
+      const next=JSON.stringify(values), time=performance.now()
+      if(time-sentAt<37 || next===signature && time-sentAt<410) return
+      signature=next;sentAt=time
+      packet=JSON.stringify({id:++motionCount,...values})
+      for(const {channel:dc} of peers.values()) if(dc?.readyState==='open'&&dc.bufferedAmount<2048) dc.send(packet)
+    },
+    close(){
+      for(const peer of peers.values()) peer.pc.close()
+      peers.clear()
+      report()
+    }
+  }
+}
