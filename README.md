@@ -31,3 +31,9 @@ npm run build
 Das erstellt den Cloudflare-Worker-Build und die Datenbankmigrationen in `dist/`. Der Worker verwendet das D1-Binding `DB`. Bei einem Sites-Build kannst du die projektspezifische Hosting-Datei lokal als `.openai/hosting.json` hinterlegen.
 
 Three.js liegt mit seiner MIT-Lizenz in `public/`.
+
+## Menschenmodelle
+
+Die Körpergeometrie, erwachsenen Formvarianten, Skelettpunkte und Hautgewichte der Figuren stammen aus den [MakeHuman-Kernassets (CC0 1.0)](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md). Die Bühnenkostüme, Haare und Animationen sind für Velvet Royale umgesetzt.
+
+Die Datei `public/humans.json` ist browserfertig. Für einen Neu-Export erwartet `scripts/prepare-humans.py` lokal `base.obj`, `default.mhskel`, `default_weights.mhw` und die vier in `VARIANTS` aufgeführten MakeHuman-Formvarianten. Der Webserver braucht Python nicht.

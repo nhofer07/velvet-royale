@@ -1,6 +1,11 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
+import {prepareHumans} from '/humans.mjs'
 import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,denominations,blackjackDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
+
+const modelResponse=await fetch('/humans.json')
+if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
+const makeHuman=prepareHumans(await modelResponse.json())
 
 export const stations={
   slots:{name:'Slots', x:-6.15,z:-2.3, label:2.72,color:'#f498c9'},
@@ -780,7 +785,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     tag.rotation.x=-Math.PI/2
     actionBox(bar,'bar',id,x,1.34,.097,.85,.39,.42)
   }
-  const actors=createActorRig({group,mesh,cyl,box,sphere,shade,tor,mat,glow,canvasTexture,pale,brass,mint,amber,white,black},scene,camera,reduce,onSmoke)
+  const actors=createActorRig({group,mesh,cyl,box,sphere,shade,tor,mat,glow,canvasTexture,pale,brass,mint,amber,white,black},scene,camera,reduce,onSmoke,makeHuman)
   const {avatar}=actors
   const blackjackDealer=avatar(6.23,-3.28,0x197e67,false,true)
   const rouletteDealer=avatar(-1.07,-4.60,0x925941,false,true)
@@ -801,11 +806,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     cyl(scene,.034,.034,2.64,x,.19+1.32,z,polished,18)
     cyl(scene,.139,.160,.034,x,.207,z,polished,24)
     tor(scene,.50,.017,x,.204,z,mat(color,.11,.42,color,.32))
-    const figure=avatar(x+.09,z-.35,color,false,false,true)
+    const figure=avatar(x+.09,z-.35,color,false,false,['amber','jade','rose'][index])
     figure.o.position.y=.185
     figure.o.rotation.y=-Math.PI/2
     figure.circle.visible=false
-    dancers.push({figure,pole:new T.Vector3(x,0,z)})
+    dancers.push({figure,pole:new T.Vector3(x,0,z),base:figure.o.position.clone()})
     lamp(scene,x-.36,2.73,z,[0xff74b0,0x8bf5e9,0xffcb71][index],8,4)
   }
   sign(scene,'VELVET REVUE','BÜHNE','#f8c5c6',7.99,2.63,4.72,3.10,.66).rotation.y=-Math.PI/2
@@ -1323,10 +1328,10 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       if(peer.el.textContent!==label) peer.el.textContent=label
       peer.el.classList.toggle('has-emote',Boolean(gesture))
       if(seated && seat?.game!==seats[seated].game && Math.hypot(p.x-o.position.x,p.z-o.position.z)>4) peer.el.hidden=true
-      else project(peer.el,signal.set(p.x,p.y+1.72-peer.sitting*.18,p.z))
+      else project(peer.el,signal.set(p.x,p.y+peer.human.height+.14-peer.sitting*.18,p.z))
     }
     player.o.visible=tableTop
-    if(tableTop) articulated(player,false,Math.PI,dt,seatBlend)
+    if(tableTop){articulated(player,false,Math.PI,dt,seatBlend);actors.expression(player,now)}
     let interaction=null
     if(controlTouch&&seats[seated]?.game==='slots'){
       const {lever,point,started}=controlTouch
@@ -1338,7 +1343,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       }else controlTouch=null
     }
     actors.firstPerson(gesture,tableTop,interaction)
-    dancers.forEach(({figure,pole},index)=>actors.dance(figure,elapsed*1.75+index*2.1,pole))
+    dancers.forEach(({figure,pole,base},index)=>actors.dance(figure,elapsed*.78+index*2.1,pole,base))
     renderer.render(scene,activeCamera())
   })
   function walkToStation(game,chair){
@@ -1496,7 +1501,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       const active=new Set(players.map(p=>p.id))
       for(const [id,peer] of peers) if(!active.has(id)){
         if(peer.seat?.startsWith('blackjack')) chairsChanged=true
-        scene.remove(peer.o);peer.el.remove();peers.delete(id)
+        scene.remove(peer.o);peer.human.dispose();peer.el.remove();peers.delete(id)
         if(peer.cards?.length) cardsChanged=true
       }
       for(const p of players){
