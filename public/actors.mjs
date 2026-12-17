@@ -69,65 +69,137 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     thumb.rotation.z=side*(.58-amount*.34)
     thumb.rotation.x=amount*.79
   }
+  // Rings describe the silhouette at the jaw, cheekbones, brow and crown.
+  const headRings=[
+    [-.113,.021,.052,.026],[-.102,.050,.073,.020],[-.083,.073,.084,.013],
+    [-.050,.091,.087,.003],[-.015,.096,.091,-.003],[.016,.098,.090,-.004],
+    [.043,.095,.089,-.007],[.079,.089,.085,-.010],[.105,.075,.069,-.010],
+    [.124,.053,.050,-.009],[.136,.002,.003,-.008]
+  ]
+  function contour(parent,rings,material,shape){
+    const steps=48
+    const points=[],indices=[]
+    rings.forEach((section,row)=>{
+      for(let j=0;j<steps;j++){
+        const point=shape(section,j/steps*Math.PI*2)
+        points.push(...point)
+        if(row===0) continue
+        const a=(row-1)*steps+j, b=(row-1)*steps+(j+1)%steps
+        indices.push(a,b,a+steps,b,b+steps,a+steps)
+      }
+    })
+    const geometry=new T.BufferGeometry()
+    geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
+    geometry.setIndex(indices);geometry.computeVertexNormals()
+    return mesh(parent,geometry,material,0,0,0)
+  }
+  function seam(parent,points,radius,material){
+    const curve=new T.CatmullRomCurve3(points.map(([x,y,z])=>v(x,y,z)))
+    return mesh(parent,new T.TubeGeometry(curve,12,radius,5,false),material,0,0,0)
+  }
+  function clothPanel(parent,points,material){
+    const shape=new T.Shape()
+    points.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y))
+    const part=mesh(parent,new T.ShapeGeometry(shape),material,0,0,.117)
+    return part
+  }
   function shirt(parent,staff,cloth){
     const trim=cloth.clone()
-    trim.color.multiplyScalar(.57)
-    oval(parent,0,.235,-.008,.209,.242,.112,cloth)
-    oval(parent,0,.088,-.010,.149,.106,.096,cloth)
-    oval(parent,0,.279,.099,.063,.151,.018,staff?white:trim)
+    trim.color.multiplyScalar(.62)
+    const threading=cloth.clone()
+    threading.color.multiplyScalar(1.3)
+    const sections=[
+      [.006,.147,.079],[.035,.162,.093],[.112,.156,.101],[.189,.150,.109],
+      [.270,.172,.12],[.343,.195,.109],[.378,.189,.095],[.407,.130,.083],[.432,.064,.067]
+    ]
+    contour(parent,sections,cloth,([y,width,depth],a)=>{
+      const front=Math.cos(a)
+      return [Math.sin(a)*width,y,Math.sign(front)*Math.abs(front)**.61*depth-.006]
+    })
+    const undershirt=staff?white:mat(0xc3b7ab,.02,.78)
+    const shirtFront=clothPanel(parent,[[-.064,.418],[.064,.418],[.043,.347],[0,.219],[-.034,.336]],undershirt)
+    shirtFront.rotation.x=.14
     for(const side of [-1,1]){
-      const lapel=box(parent,.033,.157,.015,side*.060,.324,.105,trim)
-      lapel.rotation.z=side*.31
-      oval(parent,side*.166,.352,-.011,.086,.073,.068,cloth)
+      const points=[[.037,.416],[.102,.385],[.083,.329],[.061,.308],[.071,.288],[.008,.215]]
+      clothPanel(parent,points.map(([x,y])=>[x*side,y]),trim).rotation.x=.095
+      seam(parent,[[side*.142,.341,.061],[side*.143,.223,.071],[side*.116,.065,.067]],.0022,threading)
+      if(!staff) continue
+      const tie=box(parent,.042,.022,.015,side*.022,.378,.090,leather)
+      tie.rotation.z=side*.16
     }
-    for(const y of [.137,.205,.273]) oval(parent,0,y,.131,.009,.009,.005,staff?brass:trim)
-    if(staff){
-      for(const side of [-1,1]){
-        const tie=box(parent,.047,.03,.021,side*.025,.429,.113,black)
-        tie.rotation.z=side*.16
-      }
-      box(parent,.02,.024,.024,0,.427,.126,black)
-      box(parent,.056,.021,.01,.111,.276,.127,pale).rotation.z=.055
-    }
+    for(const y of [.075,.133,.190]) oval(parent,.004,y,.103+(y-.10)*.13,.007,.007,.0037,staff?brass:trim)
+    seam(parent,[[.063,.282,.106],[.099,.279,.104],[.131,.277,.092]],.0033,staff?pale:trim)
+    if(staff) box(parent,.014,.017,.017,0,.378,.100,leather)
   }
   function face(parent,index){
     const [skinHex,hairHex]=style[index]
-    const skin=mat(skinHex,.01,.67)
-    const hair=mat(hairHex,.04,.72)
-    const lips=mat(new T.Color(skinHex).multiplyScalar(.67).lerp(new T.Color(0x752f46),.28),.02,.65)
-    const eyeWhite=mat(0xe4d6c6,.01,.55)
-    cyl(parent,.046,.054,.096,0,.435,0,skin,12)
-    const head=group(parent,0,.574,0)
-    oval(head,0,.022,-.007,.106,.131,.094,skin)
-    oval(head,0,-.045,.027,.085,.076,.073,skin)
+    const skin=mat(skinHex,.01,.74)
+    const hair=mat(hairHex,.015,.79)
+    const shadow=mat(new T.Color(skinHex).multiplyScalar(.56),0,.8)
+    const lips=mat(new T.Color(skinHex).multiplyScalar(.72).lerp(new T.Color(0x743c41),.3),0,.68)
+    const eyeWhite=mat(0xd0c3b4,.02,.57)
+    const iris=mat([0x3e3028,0x56352a,0x456759,0x2d251e,0x5c513d][index],.02,.37)
+    cyl(parent,.043,.051,.103,0,.444,-.002,skin,18)
+    const head=group(parent,0,.571,0)
+    contour(head,headRings,skin,([y,width,depth,center],a)=>{
+      const x=Math.sin(a)*width
+      const front=Math.cos(a)
+      const midface=.008*Math.exp(-((y+.039)**2/.0014))*Math.exp(-x*x/.0026)
+      const socket=.007*Math.exp(-((y-.019)**2/.00024))*Math.exp(-((Math.abs(x)-.038)**2/.00042))
+      return [x,y,center+depth*front+(midface-socket)*Math.max(front,0)]
+    })
+    const eyes=[]
     for(const side of [-1,1]){
-      oval(head,side*.098,.003,-.002,.023,.040,.024,skin)
-      oval(head,side*.108,.004,.013,.009,.023,.006,lips)
-      const eyeX=side*.042
-      oval(head,eyeX,.024,.079,.021,.008,.008,eyeWhite)
-      oval(head,eyeX,.024,.086,.007,.008,.004,hair)
-      const brow=oval(head,eyeX,.047,.080,.027,.006,.007,hair)
-      brow.rotation.z=side*.13
-      oval(head,side*.085,.056,-.014,.016,.047,.046,hair)
+      const ear=oval(head,side*.094,-.014,-.017,.014,.035,.023,skin)
+      ear.rotation.z=-side*.16
+      oval(head,side*.105,-.017,-.007,.004,.018,.012,shadow)
+      const x=side*.040
+      const eye=group(head,x,.019,.073)
+      eyes.push(eye)
+      oval(eye,0,0,0,.017,.0054,.008,eyeWhite).rotation.y=side*.23
+      oval(eye,0,0,.007,.0058,.0056,.0023,iris)
+      oval(eye,0,0,.009,.0026,.0036,.0012,leather)
+      seam(eye,[[-.016,-.001,.003],[-.006,.0045,.007],[.007,.0045,.007],[.016,0,.002]],.0018,shadow)
+      seam(head,[[side*.022,.039,.084],[side*.038,.042,.080],[side*.056,.040,.072],[side*.065,.036,.065]],.0028,hair)
     }
-    oval(head,0,-.003,.092,.016,.029,.021,skin)
-    oval(head,0,-.020,.104,.022,.012,.014,skin)
-    oval(head,0,-.050,.092,.032,.006,.007,lips)
-    oval(head,0,.107,-.023,.107,.063,.091,hair)
-    oval(head,0,.053,-.064,.093,.083,.05,hair)
-    const part=oval(head,index%2===0?-.033:.031,.119,.037,.071,.047,.064,hair)
-    part.rotation.z=index%2===0?.37:-.35
-    return {skin,mouth:v(0,.524,.103)}
+    const bridge=oval(head,0,-.000,.086,.011,.029,.016,skin)
+    bridge.rotation.x=-.25
+    oval(head,0,-.026,.100,.017,.010,.015,skin)
+    for(const side of [-1,1]){
+      oval(head,side*.011,-.029,.095,.009,.007,.011,skin)
+      oval(head,side*.008,-.034,.102,.0045,.0021,.003,shadow)
+    }
+    seam(head,[[-.023,-.059,.082],[-.011,-.055,.091],[0,-.057,.094],[.012,-.055,.091],[.024,-.058,.083]],.0033,lips)
+    seam(head,[[-.018,-.059,.086],[0,-.062,.096],[.018,-.059,.086]],.0015,shadow)
+    // The asymmetric hairline wraps around the skull down to the nape.
+    const crown=Array.from({length:13},(_,i)=>i/12)
+    contour(head,crown,hair,(level,a)=>{
+      const front=Math.cos(a)
+      const side=Math.sin(a)
+      const cutoff=mix(1.01,2.06,((1-front)/2)**.58)+.11*side*Math.max(front,0)
+      const pitch=.004+level*cutoff
+      const part=.009*Math.sin(a*(index%2?3:2)+index)*Math.sin(pitch)*Math.max(front,0)
+      return [side*Math.sin(pitch)*.099,.041+Math.cos(pitch)*(.104+part),-.013+front*Math.sin(pitch)*.092]
+    }).material.side=T.DoubleSide
+    const hairDetail=hair.clone()
+    hairDetail.color.multiplyScalar(1.20)
+    const direction=index%2===0?1:-1
+    for(const line of [0,1,2,3]){
+      const x=direction*(-.052+line*.014)
+      seam(head,[[x,.101,.063],[x+direction*.019,.119,.052],[x+direction*.040,.124,.026]],.0016,hairDetail)
+    }
+    return {head,eyes,skin,mouth:v(0,.512,.096)}
   }
   function avatar(x,z,color,other=false,staff=false){
     const o=group(scene,x,0,z)
     const footShadow=shade(o,0,.06,1.12,.82)
     const circle=tor(o,.34,.012,0,.032,0,other?mint:amber)
     const body=group(o,0,0,0), torso=group(body,0,.84,0)
-    const cloth=mat(color,.045,.71)
+    const clothColor=new T.Color(color).lerp(new T.Color(staff?0x171b23:0x313442),staff?.54:.38)
+    const cloth=mat(clothColor,.02,.79)
     const index=Math.abs(Math.floor(color))%style.length
     shirt(torso,staff,cloth)
-    const {skin,mouth}=face(torso,index)
+    const {head,eyes,skin,mouth}=face(torso,index)
     const legs=[], arms=[], joints=[]
     for(const side of [1,-1]){
       const leg=group(body,side*.086,.825,0)
@@ -138,10 +210,11 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
       oval(shin,0,-.385,.041,.059,.022,.114,black)
       legs.push({leg,shin})
       const arm=group(torso,side*.199,.347,0)
-      cyl(arm,.061,.048,upper,0,-upper/2,0,cloth,12)
+      oval(arm,0,-.009,0,.057,.063,.050,cloth)
+      cyl(arm,.056,.043,upper,0,-upper/2,0,cloth,18)
       const elbow=group(arm,0,-upper,0)
-      oval(elbow,0,0,0,.048,.048,.048,cloth)
-      cyl(elbow,.048,.033,lower,0,-lower/2,0,cloth,12)
+      oval(elbow,0,0,0,.043,.045,.043,cloth)
+      cyl(elbow,.043,.031,lower,0,-lower/2,0,cloth,16)
       cyl(elbow,.035,.034,.045,0,-lower+.009,0,staff?white:cloth,12)
       const fingers=hand(elbow,skin,-side)
       fingers.palm.position.y=-lower
@@ -151,7 +224,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
       arms.push(arm)
       joints.push({arm,elbow,fingers,side})
     }
-    return {o,body,torso,circle,legs,arms,joints,footShadow,mouth,skin,cloth}
+    return {o,body,torso,circle,legs,arms,joints,footShadow,mouth,head,eyes,blinkOffset:index*1351}
   }
 
   const along=v(), bend=v(), elbowPoint=v(), forearm=v(), inverse=new T.Quaternion(), wrist=new T.Quaternion()
@@ -251,7 +324,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
   const first=group(camera,0,0,0)
   first.visible=false
   scene.add(camera)
-  const localCloth=mat(0xa34f74,.07,.63)
+  const localCloth=mat(new T.Color(0xa14675).lerp(new T.Color(0x313442),.38),.02,.79)
   const localSkin=mat(style[0][0],.02,.67)
   const firstArms=[-1,1].map(side=>{
     const sleeve=cyl(first,.040,.072,1,0,0,0,localCloth,15)
@@ -372,5 +445,12 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke){
     })
     return gesture?emotes[name].icon:''
   }
-  return {avatar,firstPerson,pose}
+  function expression(figure,time,pitch=0,yaw=0){
+    const cycle=(time+figure.blinkOffset)%4580
+    const blink=reduce?0:envelope(cycle,4110,4170,4190,4310)
+    for(const eye of figure.eyes) eye.scale.y=1-blink*.91
+    figure.head.rotation.x=pitch
+    figure.head.rotation.y=yaw
+  }
+  return {avatar,firstPerson,pose,expression}
 }

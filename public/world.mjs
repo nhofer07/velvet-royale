@@ -12,7 +12,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.65))
   renderer.toneMapping=T.ACESFilmicToneMapping
-  renderer.toneMappingExposure=1.3
+  renderer.toneMappingExposure=1.13
   renderer.outputColorSpace=T.SRGBColorSpace
   mount.append(renderer.domElement)
   const scene=new T.Scene()
@@ -42,7 +42,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   let cabinetSpin=null, blackjackStake=null
   let cabinetGame=defaultCabinetGame, cabinetMode='game'
   const cabinetStops=Object.fromEntries(Object.keys(cabinetGames).map(id=>[id,[0,1,2,3,4]]))
-  const cabinetResults={}, cabinetPrints=new Map(), cabinetTiles=[]
+  const cabinetResults={}, cabinetPrints=new Map()
   const cabinet={game:null,menu:null,info:null,header:null,frame:null,bet:null}
   const floor=new T.Group()
   scene.add(floor)
@@ -55,7 +55,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   const base=mat(0x31233f,.22,.52)
   const aubergine=mat(0x49243e,.14,.53)
   const purple=mat(0x503253,.26,.45)
-  const felt=mat(0x275550,.04,.86,0x17603c,.11)
+  const felt=mat(0x16483d,.015,.96)
   const teal=mat(0x299a7e,.28,.5,0x197e59,.32)
   const magenta=glow(0xfe759f), amber=glow(0xffcb82), mint=glow(0x8becc3)
   const white=mat(0xf5dfca,.04,.65,0xa07e60,.11)
@@ -73,6 +73,41 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     draw(canvas.getContext('2d'),w,h)
     const tx=new T.CanvasTexture(canvas);tx.colorSpace=T.SRGBColorSpace;tx.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return tx
   }
+  let grainSeed=1907
+  const grainRandom=()=>{
+    grainSeed=(Math.imul(grainSeed,1664525)+1013904223)>>>0
+    return grainSeed/4294967296
+  }
+  const baize=canvasTexture(256,256,(c,w,h)=>{
+    const image=c.createImageData(w,h)
+    for(let i=0;i<image.data.length;i+=4){
+      const weave=(i/4%w+Math.floor(i/4/w))%2
+      const shade=171+grainRandom()*65+weave*15
+      image.data.set([shade,shade,shade,255],i)
+    }
+    c.putImageData(image,0,0)
+  })
+  baize.colorSpace=T.NoColorSpace
+  baize.wrapS=baize.wrapT=T.RepeatWrapping
+  baize.repeat.set(6,5)
+  felt.bumpMap=baize;felt.bumpScale=.009
+  const veneer=canvasTexture(512,128,(c,w,h)=>{
+    const tone=c.createLinearGradient(0,0,0,h)
+    tone.addColorStop(0,'#30201f');tone.addColorStop(.24,'#79503b')
+    tone.addColorStop(.60,'#4e3026');tone.addColorStop(1,'#29191b')
+    c.fillStyle=tone;c.fillRect(0,0,w,h)
+    for(let i=0;i<220;i++){
+      const y=grainRandom()*h, a=grainRandom()*7
+      c.strokeStyle=i%2?'#9b694534':'#190d0c77'
+      c.lineWidth=.15+grainRandom()*1.1
+      c.beginPath();c.moveTo(-2,y)
+      c.bezierCurveTo(w*.24,y+a,w*.67,y-a,w+2,y)
+      c.stroke()
+    }
+  })
+  const walnut=new T.MeshStandardMaterial({map:veneer,roughness:.43,metalness:.08})
+  const rail=mat(0x221b23,.03,.77)
+  const polished=mat(0xc49360,.69,.27,0x442108,.16)
   const rug=canvasTexture(768,768,(c,w,h)=>{
     c.fillStyle='#422744';c.fillRect(0,0,w,h)
     c.translate(w/2,h/2)
@@ -106,9 +141,9 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   const sign=(parent,title,subtitle,ink,x,y,z,w,h)=>{
     return mesh(parent,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:textTexture(title,subtitle,ink),transparent:true,depthWrite:false}),x,y,z)
   }
-  const hemi=new T.HemisphereLight(0xffd5ec,0x524460,2.1)
-  const key=new T.DirectionalLight(0xffd4bd,2.75);key.position.set(-4,12,9)
-  const edge=new T.DirectionalLight(0xc385ff,1.55);edge.position.set(7,6,-6)
+  const hemi=new T.HemisphereLight(0xffeddb,0x3c4259,1.66)
+  const key=new T.DirectionalLight(0xffdfca,2.42);key.position.set(-4,12,9)
+  const edge=new T.DirectionalLight(0xabb7ff,1.25);edge.position.set(7,6,-6)
   scene.add(hemi,key,edge)
   const lamp=(parent,x,y,z,color,intensity,reach)=>{const o=new T.PointLight(color,intensity,reach,2);o.position.set(x,y,z);parent.add(o)}
   const wood=[0x3c2c45,0x443049,0x392740,0x35283d,0x412d49].map(c=>mat(c,.2,.61))
@@ -225,47 +260,59 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     cyl(p,.34,.29,.12,x,.65,z,m,28)
     tor(p,.313,.018,x,.607,z,gold)
   }
+  const cabinetScreenCanvas=document.createElement('canvas')
+  cabinetScreenCanvas.width=820;cabinetScreenCanvas.height=436
+  const cabinetScreen={
+    ctx:cabinetScreenCanvas.getContext('2d'),
+    texture:new T.CanvasTexture(cabinetScreenCanvas)
+  }
+  cabinetScreen.texture.colorSpace=T.SRGBColorSpace
+  cabinetScreen.texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
   const animatedReels=Array.from({length:3},()=>[])
-  const symbolArt=symbols.map(letter=>new T.MeshBasicMaterial({
-    map:textTexture(letter,'','#85254b'),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
+  const slotLevers=[]
+  const reelPalette=['#397daa','#a82c35','#b37825','#3b3051','#317c61','#873c69']
+  const symbolArt=symbols.map((letter,index)=>new T.MeshBasicMaterial({
+    map:canvasTexture(192,134,(c,w,h)=>{
+      const ink=c.createLinearGradient(0,20,0,h-18)
+      ink.addColorStop(0,'#fff2bb');ink.addColorStop(.25,reelPalette[index]);ink.addColorStop(.62,reelPalette[index]);ink.addColorStop(1,'#242132')
+      c.textBaseline='middle';c.textAlign='center'
+      c.font=`900 ${index===1?101:114}px Georgia`
+      c.shadowColor='#443a3944';c.shadowBlur=6;c.shadowOffsetY=3
+      c.lineWidth=4;c.strokeStyle='#332433';c.strokeText(letter,w/2,h*.54)
+      c.fillStyle=ink;c.fillText(letter,w/2,h*.54)
+    }),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
   }))
   for(let i=-1;i<=1;i++){
     const s=group(slotStage,i*1.72,.18,-.34+Math.abs(i)*.27)
     s.rotation.y=i*-.10
     box(s,1.36,.1,.76,0,.052,0,brass)
     box(s,1.19,.79,.64,0,.48,-.02,black)
-    box(s,1.19,1.03,.69,0,1.38,-.045,base)
+    box(s,1.19,1.03,.69,0,1.38,-.045,rail)
+    box(s,1.105,.62,.045,0,.51,.309,walnut)
     box(s,1.25,.4,.68,0,2.07,-.04,purple)
     box(s,1.15,.31,.052,0,2.05,.319,aubergine)
     const secretMachine=i===1
     if(secretMachine) cabinet.header=sign(s,'STERNENGRUFT','SLOT CLUB','#ffd88a',0,2.056,.351,1.08,.334)
     else sign(s,'ROYALE','SLOTS','#ffb4db',0,2.056,.351,1.08,.334)
-    box(s,1.08,.61,.09,0,1.51,.338,gold)
-    box(s,1.0,.51,.1,0,1.51,.388,aubergine)
+    box(s,1.11,.63,.094,0,1.51,.338,polished)
+    box(s,1.01,.55,.10,0,1.51,.388,rail)
     if(!secretMachine){
       actionBox(s,'slots','spin',0,1.23,.38,1.56,1.32,.81).userData.chair='slots-'+(i+1)
     }
     for(const side of [-.57,.57]){
-      box(s,.028,1.36,.028,side,1.57,.324,magenta)
+      box(s,.021,1.36,.028,side,1.57,.324,polished)
+      box(s,.009,1.27,.028,side,1.57,.340,secretMachine?mint:amber)
       box(s,.05,.62,.05,side,.51,.31,brass)
     }
-    box(s,1.04,.11,.43,0,.98,.31,purple)
+    box(s,1.04,.11,.43,0,.98,.31,walnut)
     box(s,.92,.035,.23,0,1.05,.36,brass)
     if(secretMachine){
       cabinet.frame=box(s,1.09,.633,.041,0,1.51,.407,teal.clone())
       cabinet.game=group(s,0,0,0)
       cabinet.menu=group(s,0,0,0)
       cabinet.info=group(s,0,0,0)
-      for(let lane=0;lane<5;lane++){
-        const cells=[]
-        for(let row=0;row<3;row++){
-          const cell=group(cabinet.game,(lane-2)*.204,1.51+(1-row)*.161,.437)
-          const base=box(cell,.184,.146,.039,0,0,0,black.clone())
-          const symbol=mesh(cell,new T.PlaneGeometry(.315,.18),new T.MeshBasicMaterial({transparent:true,depthWrite:false}),0,-.013,.024)
-          cells.push({base,symbol})
-        }
-        cabinetTiles.push(cells)
-      }
+      const display=new T.MeshBasicMaterial({map:cabinetScreen.texture})
+      mesh(cabinet.game,new T.PlaneGeometry(1.025,.545),display,0,1.51,.464)
       Object.entries(cabinetGames).forEach(([id,game],index)=>{
         const y=1.69-index*.181
         const base=mat(game.backdrop,.18,.52)
@@ -293,14 +340,17 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
         const tile=group(band,0,-Math.sin(a)*.172,Math.cos(a)*.172)
         tile.rotation.x=a
         box(tile,.28,.165,.018,0,0,0,white)
-        mesh(tile,new T.PlaneGeometry(.61,.195),symbolArt[k],0,0,.01)
+        mesh(tile,new T.PlaneGeometry(.266,.162),symbolArt[k],0,0,.01)
       }
       band.rotation.x=-slotStops[i+1][j+1]*tau/symbols.length
       animatedReels[i+1].push(band)
       box(s,.11,.025,.072,j*.223,1.079,.407,j===1?magenta:amber)
     }
-    cyl(s,.024,.024,.37,.681,1.074,.12,pale,10).rotation.z=-.42
-    sphere(s,.072,.756,1.25,.12,magenta)
+    cyl(s,.077,.077,.082,.608,.91,.135,polished,20).rotation.z=Math.PI/2
+    const lever=group(s,.664,.91,.135)
+    cyl(lever,.017,.024,.345,0,.163,0,polished,14).rotation.z=-.12
+    sphere(lever,.056,.021,.34,0,rouletteRed)
+    slotLevers.push(lever)
     seat(slotStage,i*1.72,1.03,aubergine)
   }
   const labelCache=new Map()
@@ -366,22 +416,71 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   function cabinetPanel(parent,w,h,x,y,z,lines,color){
     return mesh(parent,new T.PlaneGeometry(w,h),cabinetInk(lines,color,w/h),x,y,z)
   }
-  function paintCabinet(t){
-    const spec=cabinetGames[cabinetGame]
-    const result=cabinetResults[cabinetGame]
-    const idle=!cabinetSpin||t>=reelMs
-    const winning=new Set(idle?result?.wins?.flatMap(w=>w.cells)??[]:[])
-    for(const [lane,tiles] of cabinetTiles.entries()){
-      const step=cabinetSpin?cabinetStep(t,lane,cabinetSpin.from[lane],cabinetSpin.to[lane],spec.symbols.length):cabinetStops[cabinetGame][lane]
-      for(const [row,{base,symbol}] of tiles.entries()){
-        const highlighted=winning.has(row*5+lane)
-        symbol.material=engraving(cabinetSymbol(cabinetGame,lane,Math.round(step),row),highlighted?'#fff5b8':spec.tone)
-        symbol.position.y=-.011+(step-Math.round(step))*.10
-        base.material.color.set(highlighted?'#755330':spec.backdrop)
-        base.material.emissive.set(highlighted?'#472305':'#080619')
-        base.material.emissiveIntensity=highlighted?.73:.17
-      }
+  const cabinetGlyphs=new Map()
+  function drawCabinetSymbol(symbol,ink){
+    const key=symbol+'|'+ink
+    if(!cabinetGlyphs.has(key)){
+      const icon=document.createElement('canvas')
+      icon.width=icon.height=144
+      const c=icon.getContext('2d')
+      const metal=c.createLinearGradient(0,20,0,124)
+      metal.addColorStop(0,'#fff9e0');metal.addColorStop(.24,ink)
+      metal.addColorStop(.66,ink);metal.addColorStop(1,'#655370')
+      c.textBaseline='middle';c.textAlign='center';c.font='bold 105px Georgia'
+      c.shadowColor=ink+'7a';c.shadowBlur=15
+      c.fillStyle=metal;c.fillText(symbol,72,76)
+      c.shadowBlur=0;c.lineWidth=1.5;c.strokeStyle='#fff7e2bb';c.strokeText(symbol,72,76)
+      cabinetGlyphs.set(key,icon)
     }
+    return cabinetGlyphs.get(key)
+  }
+  function paintCabinet(t){
+    const spec=cabinetGames[cabinetGame], result=cabinetResults[cabinetGame]
+    const idle=!cabinetSpin||t>=reelMs
+    const wins=idle?result?.wins??[]:[]
+    const winning=new Set(wins.flatMap(w=>w.cells))
+    const {ctx:c,texture}=cabinetScreen
+    const w=c.canvas.width,h=c.canvas.height,pad=13,col=(w-pad*2)/5,row=(h-pad*2)/3
+    c.fillStyle='#0c111b';c.fillRect(0,0,w,h)
+    for(let lane=0;lane<5;lane++){
+      const left=pad+lane*col, center=left+col/2
+      const step=idle?cabinetStops[cabinetGame][lane]:cabinetStep(t,lane,cabinetSpin.from[lane],cabinetSpin.to[lane],spec.symbols.length)
+      const stop=Math.floor(step)
+      const shift=(step-stop)*row*(cabinetGame==='reef'&&lane%2===1?-1:1)
+      c.save()
+      c.beginPath();c.roundRect(left+3,pad,col-6,h-pad*2,9);c.clip()
+      c.fillStyle=spec.backdrop;c.fillRect(left,pad,col,h-pad*2)
+      const vignette=c.createLinearGradient(left,0,left+col,0)
+      vignette.addColorStop(0,'#030612ba');vignette.addColorStop(.48,'#ffffff14');vignette.addColorStop(1,'#030612ba')
+      c.fillStyle=vignette;c.fillRect(left,pad,col,h-pad*2)
+      for(let cell=-1;cell<4;cell++){
+        const mid=pad+(cell+.5)*row+shift
+        const symbol=cabinetSymbol(cabinetGame,lane,stop,cell)
+        const bright=winning.has(cell*5+lane)&&cell>=0&&cell<3
+        c.strokeStyle=bright?spec.tone:'#f9eddf26';c.lineWidth=bright?3:1.5
+        c.beginPath();c.roundRect(left+7,mid-row/2+5,col-14,row-10,13)
+        if(bright){c.fillStyle=spec.tone+'40';c.fill()}
+        c.stroke()
+        const icon=drawCabinetSymbol(symbol,bright?'#ffe89a':spec.tone)
+        c.drawImage(icon,center-row*.414,mid-row*.414,row*.828,row*.828)
+      }
+      const shade=c.createLinearGradient(0,pad,0,h-pad)
+      shade.addColorStop(0,'#0305109c');shade.addColorStop(.17,'#03051000')
+      shade.addColorStop(.83,'#03051000');shade.addColorStop(1,'#0305109c')
+      c.fillStyle=shade;c.fillRect(left,pad,col,h-pad*2)
+      c.restore()
+    }
+    for(const win of wins){
+      if(cabinetGame==='reef') continue
+      c.beginPath()
+      win.cells.forEach((value,i)=>{
+        const x=pad+(value%5+.5)*col, y=pad+(Math.floor(value/5)+.5)*row
+        if(i===0)c.moveTo(x,y)
+        else c.lineTo(x,y)
+      })
+      c.strokeStyle=spec.tone+'a0';c.lineWidth=4;c.stroke()
+    }
+    texture.needsUpdate=true
   }
   function cabinetView(id,mode){
     if(cabinetGame!==id) cabinetSpin=null
@@ -399,37 +498,45 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     const id=result.variant
     if(!Object.hasOwn(cabinetGames,id)||!result.stops) return
     cabinetView(id,'game')
-    cabinetSpin={from:cabinetStops[id],to:result.stops,started:performance.now()-age}
+    cabinetSpin={from:cabinetStops[id],to:result.stops,started:performance.now()-age,frame:-1}
     cabinetStops[id]=result.stops
     cabinetResults[id]=result
   }
   const rouletteStage=platform(0,-3.7,2.88,1.96,base)
   const rouletteTable=group(rouletteStage,0,.18,0)
   for(const x of [-1.22,1.22]) cyl(rouletteTable,.13,.22,.69,x,.38,0,brass)
-  const rt=cyl(rouletteTable,2.12,2.09,.22,0,.79,0,black);rt.scale.z=.53
-  const rtrim=cyl(rouletteTable,2.14,2.14,.049,0,.901,0,pale);rtrim.scale.z=.54
+  const rt=cyl(rouletteTable,2.12,2.09,.22,0,.79,0,walnut);rt.scale.z=.53
+  const rtrim=cyl(rouletteTable,2.14,2.14,.056,0,.899,0,rail);rtrim.scale.z=.54
+  ring(rouletteTable,2.13,1.15,.924,polished)
   const rfelt=cyl(rouletteTable,2.05,2.05,.025,0,.928,0,felt);rfelt.scale.z=.514
   const wheel=group(rouletteTable,-1.03,.95,.03)
-  cyl(wheel,.76,.66,.15,0,.065,0,brass)
-  cyl(wheel,.70,.70,.03,0,.145,0,black)
-  tor(wheel,.711,.027,0,.16,0,pale)
-  tor(wheel,.68,.013,0,.185,0,brass)
-  tor(wheel,.404,.013,0,.183,0,pale)
-  const rotor=group(wheel,0,.16,0)
+  const lathe=(parent,material,profile)=>mesh(parent,new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),96),material,0,0,0)
+  lathe(wheel,walnut,[[0,.003],[.672,.003],[.742,.028],[.769,.075],[.776,.143],[.759,.197],[.724,.216],[.705,.194],[.68,.145],[.623,.105],[.50,.083],[0,.083]])
+  lathe(wheel,rail,[[.463,.109],[.58,.114],[.639,.155],[.682,.186],[.711,.205],[.730,.203]])
+  tor(wheel,.745,.012,0,.206,0,polished)
+  tor(wheel,.694,.008,0,.193,0,polished)
+  tor(wheel,.638,.005,0,.158,0,brass)
+  const rotor=group(wheel,0,.131,0)
+  const pocketLight=new T.MeshBasicMaterial({color:0xffe6a4,transparent:true,opacity:.36,depthWrite:false})
+  const pocketMarker=group(rotor,0,0,0)
+  pocketMarker.visible=false
   for(let i=0;i<37;i++){
-    const a=i/37*Math.PI*2
+    const a=i/37*tau
     const number=pockets[i]
-    const tile=box(rotor,.074,.019,.20,Math.sin(a)*.56,0,Math.cos(a)*.56,number===0?teal:redNumbers.has(number)?rouletteRed:black)
-    tile.rotation.y=a
-    const text=flatLabel(rotor,String(number),.067,.095,Math.sin(a)*.598,.012,Math.cos(a)*.598)
-    text.rotation.z=-a
-    const divider=(i+.5)*tau/37
-    box(rotor,.011,.029,.193,Math.sin(divider)*.56,.014,Math.cos(divider)*.56,brass).rotation.y=divider
+    const slot=group(rotor,0,0,0)
+    slot.rotation.y=a
+    const tile=mesh(slot,new T.RingGeometry(.416,.629,3,1,Math.PI/2-tau/74+.004,tau/37-.008),number===0?teal:redNumbers.has(number)?rouletteRed:rail,0,.005,0)
+    tile.rotation.x=-Math.PI/2
+    tile.rotation.z=Math.PI
+    flatLabel(slot,String(number),.079,.070,0,.016,.597)
+    box(slot,.008,.031,.193,Math.sin(tau/74)*.52,.012,Math.cos(tau/74)*.52,polished).rotation.y=tau/74
   }
-  cyl(wheel,.265,.4,.11,0,.186,0,gold)
-  cyl(wheel,.027,.052,.28,0,.29,0,pale)
-  sphere(wheel,.054,0,.443,0,amber)
-  const ball=sphere(wheel,.04,0,.218,.545,white)
+  const inset=mesh(pocketMarker,new T.PlaneGeometry(.068,.095),pocketLight,0,.014,.543)
+  inset.rotation.x=-Math.PI/2
+  lathe(wheel,polished,[[0,.14],[.408,.144],[.377,.166],[.225,.241],[.083,.268],[.037,.313],[.026,.404],[0,.419]])
+  tor(wheel,.414,.008,0,.145,0,polished)
+  sphere(wheel,.047,0,.422,0,polished)
+  const ball=sphere(wheel,.023,0,.22,.547,mat(0xfff6df,.05,.22))
   ball.visible=false
   const grid=group(rouletteTable,.81,.95,-.13)
   const fieldPositions={}
@@ -457,14 +564,15 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   const bjStage=platform(6.23,-2.0,2.85,1.97,base)
   const bj=group(bjStage,0,.18,0)
   for(const x of [-1.2,1.2]) cyl(bj,.125,.23,.66,x,.39,-.06,brass)
-  const btable=cyl(bj,2.05,2.0,.25,0,.77,0,black);btable.scale.z=.59
-  const btrim=cyl(bj,2.08,2.08,.047,0,.905,0,pale);btrim.scale.z=.59
+  const btable=cyl(bj,2.05,2.0,.25,0,.77,0,walnut);btable.scale.z=.59
+  const btrim=cyl(bj,2.08,2.08,.075,0,.903,0,rail);btrim.scale.z=.59
+  ring(bj,2.055,1.20,.943,polished)
   const bfelt=cyl(bj,1.98,1.98,.045,0,.925,0,felt);bfelt.scale.z=.56
-  const feltArt=sign(bj,'BLACKJACK','DEALER STANDS ON 17','#e6b98d',-1.08,.95,-.36,1.56,.36)
-  feltArt.rotation.x=-Math.PI/2
+  flatLabel(bj,'BLACKJACK',1.22,.192,-1.02,.951,-.39,'#ecd3a3')
+  flatLabel(bj,'DEALER STANDS ON 17',.97,.09,-1.02,.952,-.25,'#d7be94')
   for(const x of [-1.12,0,1.12]){
-    const bet=group(bj,x,.96,.47)
-    ring(bet,.19,.15,0,pale)
+    const bet=group(bj,x,.96,.65)
+    ring(bet,.19,.10,0,pale)
     seat(bjStage,x*1.28,1.37-Math.abs(x)*.16,teal)
   }
   for(const [id,spot] of Object.entries(seats)){
@@ -495,9 +603,18 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     if(!cardMaterials.has(number)){
       const tx=canvasTexture(144,200,(c,w,h)=>{
         const covered=number===null
-        c.fillStyle=covered?'#673452':'#fff4df';c.fillRect(0,0,w,h)
+        c.beginPath();c.roundRect(1,1,w-2,h-2,9)
+        c.fillStyle=covered?'#213c49':'#fffaf0';c.fill()
+        c.save();c.clip()
+        if(covered){
+          c.strokeStyle='#bd9a6155';c.lineWidth=1
+          for(let offset=-h;offset<w+h;offset+=12){
+            c.beginPath();c.moveTo(offset,0);c.lineTo(offset+h,h);c.moveTo(offset,0);c.lineTo(offset-h,h);c.stroke()
+          }
+        }
+        c.restore()
         c.strokeStyle=covered?'#efba84':'#a7885d';c.lineWidth=3;c.strokeRect(6,6,w-12,h-12)
-        c.fillStyle=covered?'#f6d29b':'#261827'
+        c.fillStyle=covered?'#f3d9a8':'#17171e'
         if(covered){
           c.textAlign='center';c.font='bold 64px Georgia';c.fillText('✦',w/2,120)
           return
@@ -508,17 +625,23 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
         c.font='bold 75px Georgia';c.textAlign='center';c.fillText(suit,w/2,130)
         c.save();c.translate(w,h);c.rotate(Math.PI);c.textAlign='left';c.font='900 41px system-ui, sans-serif';c.fillText(rank,14,53);c.restore()
       })
-      cardMaterials.set(number,new T.MeshBasicMaterial({map:tx}))
+      cardMaterials.set(number,new T.MeshBasicMaterial({map:tx,alphaTest:.5}))
     }
     return cardMaterials.get(number)
   }
-  box(bj,.44,.17,.29,.9,1,-.35,black)
+  const shoe=group(bj,.91,.955,-.405)
+  box(shoe,.43,.053,.31,0,.023,0,rail)
+  for(const x of [-.202,.202]) box(shoe,.035,.126,.31,x,.07,0,walnut)
+  box(shoe,.37,.088,.25,0,.065,-.028,white).rotation.x=.20
+  box(shoe,.426,.089,.056,0,.087,-.138,polished)
   for(const [index,[action,label]] of Object.entries([['deal','GEBEN'],['hit','ZIEHEN'],['stand','HALTEN']])){
-    const x=(+index-1)*.48
-    const buttonTop=box(bj,.44,.028,.18,x,.96,.16,(action==='stand'?aubergine:base).clone())
-    const marker=flatLabel(bj,label,.42,.144,x,.978,.17,'#ffe1a3')
-    blackjackButtons.set(action,{buttonTop,marker})
-    actionBox(bj,'blackjack',action,x,1.01,.16,.44,.128,.2)
+    const x=(+index-1)*.515
+    const labelMat=mat(action==='deal'?0x365742:action==='hit'?0x2d4556:0x523641,.18,.47)
+    box(bj,.48,.023,.20,x,.956,.143,polished)
+    const buttonTop=box(bj,.461,.024,.181,x,.966,.143,labelMat)
+    const marker=flatLabel(bj,label,.442,.160,x,.981,.143,'#fff0d3')
+    const hit=actionBox(bj,'blackjack',action,x,1.01,.143,.48,.128,.20)
+    blackjackButtons.set(action,{buttonTop,marker,hit})
   }
   actionBox(bj,'blackjack','shoe',.9,1.06,-.35,.49,.23,.33)
   const bar=platform(-7.65,4.8,2.52,1.51,aubergine)
@@ -615,7 +738,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   const canvas=renderer.domElement
   const modalOpen=()=>Boolean(document.querySelector('dialog:modal'))
   const tableNarrow=()=>clamp((1.45-camera.aspect)/.64)
-  const tableBack=()=>.63+tableNarrow()*.25
+  const tableBack=()=>.63+tableNarrow()*.34
   const orientSeat=()=>{
     if(!seated) return
     const spot=seats[seated], station=stations[spot.game]
@@ -627,10 +750,10 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       else points.push([5.51,-1.84],[6.95,-1.84],[6.23,-3.28])
       const angles=points.map(([x,z])=>Math.atan2(eyeX-x,eyeZ-z))
       viewYaw=Math.PI+(Math.min(...angles)+Math.max(...angles))/2
-      viewPitch=-.48
+      viewPitch=spot.game==='roulette'?-.50:-.435
     }else{
       viewYaw=Math.atan2(spot.game==='slots'?0:station.x-spot.x,station.z-spot.z-.28)
-      viewPitch=spot.game==='slots'?.03:-.26
+      viewPitch=spot.game==='slots'?.10:-.26
     }
   }
   const mouseLook=(dx,dy)=>{
@@ -652,24 +775,30 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   })
   window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
   window.addEventListener('blur',()=>keys.clear())
-  const pick=e=>{
+  function updateRay(e){
     const rect=canvas.getBoundingClientRect()
     if(document.pointerLockElement===canvas) mouse.set(0,0)
     else mouse.set((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1)
     ray.setFromCamera(mouse,activeCamera())
+  }
+  function tableHit(e){
+    updateRay(e)
+    const game=seats[seated].game
+    return ray.intersectObjects(tableActions).find(i=>{
+      const target=i.object.userData
+      return i.distance<(tableTop?9:3.6) && target.game===game && (!target.chair||target.chair===seated)
+        && (!target.mode||target.mode===cabinetMode) && target.enabled!==false
+    })
+  }
+  const pick=e=>{
     if(seated){
-      const game=seats[seated].game
-      const hit=ray.intersectObjects(tableActions).find(i=>{
-        const target=i.object.userData
-        return i.distance<(tableTop?9:3.6) && target.game===game && (!target.chair||target.chair===seated)
-          && (!target.mode||target.mode===cabinetMode)
-      })
-      if(hit) onTableAction(game,hit.object.userData.action)
+      const hit=tableHit(e)
+      if(hit) onTableAction(seats[seated].game,hit.object.userData.action)
       return
-    }else{
-      const hit=ray.intersectObjects(clickable)[0]
-      if(hit && hit.distance<4.4){onOpen(hit.object.userData.station);return}
     }
+    updateRay(e)
+    const hit=ray.intersectObjects(clickable)[0]
+    if(hit && hit.distance<4.4){onOpen(hit.object.userData.station);return}
     if(!document.pointerLockElement && !touch.matches && canvas.requestPointerLock){
       try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
     }
@@ -684,7 +813,10 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       if(Math.abs(e.movementX)<105&&Math.abs(e.movementY)<105) mouseLook(e.movementX,e.movementY)
       return
     }
-    if(!pointerStart) return
+    if(!pointerStart){
+      canvas.style.cursor=seated&&tableHit(e)?'pointer':''
+      return
+    }
     const dx=e.clientX-pointerStart.x,dy=e.clientY-pointerStart.y
     if(!dragged && Math.hypot(dx,dy)<4) return
     dragged=true
@@ -737,17 +869,31 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     peer.received=stamp
     Object.assign(peer,{x:p.x,z:p.z,heading:p.heading,moving:p.moving,jump:p.jump??0})
   }
-  let blackjackView=[[],[]]
+  function blackjackControls(canDeal,canPlay){
+    for(const [action,{buttonTop,marker,hit}] of blackjackButtons){
+      const available=action==='deal'?canDeal:canPlay
+      buttonTop.material.emissive.set(available?'#6c5344':'#090911')
+      buttonTop.material.emissiveIntensity=available?.32:.07
+      marker.material=engraving(action==='deal'?(sharedBJMode?'SETZEN':'GEBEN'):action==='hit'?'ZIEHEN':'HALTEN',
+        available?'#fff0d3':'#b4aaa5',.442/.160)
+      hit.userData.enabled=available
+    }
+  }
+  let blackjackView=[[],[]], liveHand=false, lastSoloResult=null
+  function removeCard(key,card){
+    bj.remove(card.mesh)
+    card.face.geometry.dispose()
+    tableCards.delete(key)
+  }
   function paintTableCards(){
     const keep=new Set()
     const ownIndex=seated?.startsWith('blackjack')?Number(seated.at(-1)):null
-    const layouts=sharedBJMode
-      ?[{id:'house',cards:sharedBJ?.dealer??[],x:0,z:-.45},...(sharedBJ?.players??[]).map(p=>({
-        id:p.id,cards:p.cards,x:(Number(p.seat.at(-1))-1)*1.1,z:.48
-      }))]
-      :[{id:'house',cards:ownIndex===null?[]:blackjackView[1],x:0,z:-.45}]
-    if(!sharedBJMode&&ownIndex!==null) layouts.push({id:'player',cards:blackjackView[0],x:(ownIndex-1)*1.1,z:.48})
-    let stagger=0
+    const layouts=sharedBJMode?(sharedBJ?.players??[]).map(p=>({
+      id:p.id,cards:p.cards,x:(Number(p.seat.at(-1))-1)*1.1,z:.398
+    })):[]
+    if(!sharedBJMode&&ownIndex!==null) layouts.push({id:'player',cards:blackjackView[0],x:(ownIndex-1)*1.1,z:.398})
+    layouts.push({id:'house',cards:sharedBJMode?sharedBJ?.dealer??[]:ownIndex===null?[]:blackjackView[1],x:0,z:-.45})
+    const deal=[]
     for(const layout of layouts){
       for(const [index,number] of layout.cards.entries()){
         const key=layout.id+':'+index
@@ -759,14 +905,24 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
           if(existing.number!==number){existing.number=number;existing.flip=performance.now()}
           continue
         }
-        const plane=mesh(bj,new T.PlaneGeometry(.21,.29),cardFace(number),.9,.975,-.35)
-        plane.rotation.x=-Math.PI/2
-        const started=performance.now()+stagger++*184
-        tableCards.set(key,{number,mesh:plane,started,x,z:layout.z,angle:(index%3-1)*.08})
+        deal.push({index,key,number,x,z:layout.z})
       }
     }
+    deal.sort((a,b)=>a.index-b.index)
+    const handoff=performance.now()
+    deal.forEach(({index,key,number,x,z},order)=>{
+      const card=group(bj,.91,1.07,-.30)
+      card.rotation.x=-Math.PI/2
+      const geometry=new T.PlaneGeometry(.211,.294)
+      const pivot=group(card,0,0,0)
+      const face=mesh(pivot,geometry,cardFace(number),0,0,.001)
+      mesh(pivot,geometry,cardFace(null),0,0,-.001).rotation.y=Math.PI
+      const started=handoff+order*159
+      card.visible=false
+      tableCards.set(key,{number,mesh:card,face,pivot,started,x,z,angle:(index%3-1)*.055})
+    })
     for(const [key,card] of tableCards) if(!keep.has(key)){
-      bj.remove(card.mesh);card.mesh.geometry.dispose();tableCards.delete(key)
+      removeCard(key,card)
     }
   }
   function paintBlackjackStakes(){
@@ -777,7 +933,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       if(!stake || stake.bet!==player.bet || stake.round!==sharedBJ.id){
         if(stake) bj.remove(stake.group)
         const x=(Number(player.seat.at(-1))-1)*1.1
-        const base=group(bj,x,.965,.68)
+        const base=group(bj,x,.965,.695)
         const halo=tor(base,.131,.011,0,.008,0,pale.clone())
         for(let layer=0;layer<3;layer++) chip(base,player.bet,0,.023+layer*.019,0,.071,layer===2)
         const panel=box(base,.453,.012,.09,0,0,.111,black)
@@ -854,7 +1010,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     const spot=seats[seated]
     const fullTable=spot?.game==='roulette'||spot?.game==='blackjack'
     const narrow=tableNarrow()
-    const back=fullTable ? tableBack() : .295
+    const back=fullTable?tableBack():spot?.game==='slots'?.63:.295
     const lift=fullTable ? .10-narrow*.006 : -.15
     const fov=mix(73,fullTable?78+narrow*12:73,seatBlend)
     if(Math.abs(camera.fov-fov)>.06){
@@ -887,49 +1043,68 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     if(wheelSpin){
       const t=now-wheelSpin.started
       const pose=roulettePose(reduce?wheelMs:t,wheelSpin.number)
-      rotor.rotation.y=pose.rotor
-      ball.visible=true
-      ball.position.set(Math.sin(pose.ball)*pose.radius*.75,.219+pose.bounce,Math.cos(pose.ball)*pose.radius*.75)
-      const push=Math.sin(clamp(t/820)*Math.PI)
-      rouletteDealer.arms[0].rotation.x=-push*1.68
-      rouletteDealer.torso.rotation.x=push*.32
-      rouletteDealer.arms[1].rotation.x=-Math.sin(clamp((t-250)/740)*Math.PI)*1.29
-    }else{
-      rouletteDealer.arms[0].rotation.x=Math.sin(elapsed*1.6)*.035
+      rotor.rotation.y=pose.rotor+wheelSpin.offset
+      const bearing=pose.ball+wheelSpin.offset
+      ball.visible=reduce||t>355
+      const radius=pose.radius*.745
+      ball.position.set(Math.sin(bearing)*radius,.153+(radius-.54)*.59+pose.bounce,Math.cos(bearing)*radius)
+      pocketMarker.visible=t>=wheelMs||reduce
+      pocketMarker.rotation.y=pockets.indexOf(wheelSpin.number)*tau/pockets.length
+      pocketLight.opacity=reduce?.45:.38+Math.sin(elapsed*3.2)*.10
+      const push=reduce?0:Math.sin(clamp(t/730)*Math.PI)
+      rouletteDealer.arms[1].rotation.set(-push*1.35,push*-.29,push*.27)
+      rouletteDealer.torso.rotation.set(push*.21,-push*.24,0)
+      const release=reduce?0:Math.sin(clamp((t-205)/530)*Math.PI)
+      rouletteDealer.arms[0].rotation.set(-release*1.44,release*.29,-release*.13)
+      rouletteDealer.joints[0].elbow.rotation.x=-release*.57
+      rouletteDealer.joints[1].elbow.rotation.x=-push*.43
     }
     for(const [machine,spin] of slotSpins){
       const t=reduce?reelMs:now-spin.started
       animatedReels[machine].forEach((band,index)=>{
         band.rotation.x=-reelStep(t,index,spin.from[index],spin.to[index])*tau/symbols.length
       })
+      slotLevers[machine].rotation.x=-Math.sin(Math.PI*clamp(t/350))*1.12
       if(t>=reelMs) slotSpins.delete(machine)
     }
     if(cabinetSpin){
       const t=reduce?reelMs:now-cabinetSpin.started
-      paintCabinet(t)
+      const frame=Math.floor(t/24)
+      if(frame!==cabinetSpin.frame||t>=reelMs){cabinetSpin.frame=frame;paintCabinet(t)}
+      slotLevers[2].rotation.x=-Math.sin(Math.PI*clamp(t/350))*1.12
       if(t>=reelMs) cabinetSpin=null
     }
-    let reach=0
+    let reach=0, slide=0
     tableCards.forEach(card=>{
-      const progress=reduce?1:clamp((now-card.started)/460)
-      const ease=1-(1-progress)**2.1
-      reach=Math.max(reach,Math.sin(progress*Math.PI))
-      card.mesh.position.set(mix(.9,card.x,ease),.974+Math.sin(progress*Math.PI)*.16,mix(-.35,card.z,ease))
-      card.mesh.rotation.z=mix(.27,card.angle,ease)
+      const age=now-card.started
+      card.mesh.visible=reduce||age>=0
+      if(!card.mesh.visible) return
+      const progress=reduce?1:clamp(age/435)
+      const travel=1-(1-progress)**2.4
+      const arc=Math.sin(progress*Math.PI)
+      reach=Math.max(reach,Math.sin(Math.PI*clamp(age/285)))
+      slide=Math.max(slide,arc)
+      card.mesh.position.set(mix(.91,card.x,travel),mix(1.075,.982,travel)+arc*.055,mix(-.30,card.z,travel))
+      card.mesh.rotation.set(-Math.PI/2+arc*.12,arc*.10,mix(.22,card.angle,travel))
       if(card.flip){
-        const flip=reduce?1:clamp((now-card.flip)/470)
-        card.mesh.rotation.y=Math.sin(flip*Math.PI)*1.3
-        card.mesh.position.y+=Math.sin(flip*Math.PI)*.105
-        if(flip>=.5) card.mesh.material=cardFace(card.number)
+        const flip=reduce?1:clamp((now-card.flip)/440)
+        card.pivot.rotation.y=Math.PI*(1-flip*flip*(3-2*flip))
+        card.mesh.position.y+=Math.sin(flip*Math.PI)*.084
+        if(flip>=.5) card.face.material=cardFace(card.number)
         if(flip>=1) card.flip=null
-        reach=Math.max(reach,Math.sin(flip*Math.PI))
+        reach=Math.max(reach,Math.sin(flip*Math.PI)*.42)
       }
     })
-    blackjackDealer.arms[1].rotation.x=-reach*1.65
-    blackjackDealer.torso.rotation.x=reach*.24
-    const sip=clamp((now-servedAt)/760)
-    bartender.arms[1].rotation.x=-Math.sin(sip*Math.PI)*1.56
-    bartender.torso.rotation.x=Math.sin(sip*Math.PI)*.17
+    blackjackDealer.arms[0].rotation.set(-reach*1.05,-slide*.31,slide*.22)
+    blackjackDealer.joints[0].elbow.rotation.x=-reach*.76
+    blackjackDealer.torso.rotation.set(reach*.29,-slide*.18,0)
+    const sip=reduce?0:Math.sin(clamp((now-servedAt)/760)*Math.PI)
+    bartender.arms[1].rotation.x=-sip*1.56
+    bartender.joints[1].elbow.rotation.x=-sip*.49
+    bartender.torso.rotation.x=sip*.17
+    actors.expression(blackjackDealer,now,slide*.19,seated?.startsWith('blackjack')?clamp((o.position.x-6.23)*.13,-.25,.25):0)
+    actors.expression(rouletteDealer,now,wheelSpin&&now-wheelSpin.started<wheelMs ? .16 : 0,.08)
+    actors.expression(bartender,now,sip*.20,seated?.startsWith('bar')?clamp((o.position.x+7.65)*.17,-.27,.27):0)
     for(const record of wagerMeshes.values()){
       const t=reduce?1:clamp((now-record.at)/480)
       record.o.position.set(mix(record.originX,record.x,t),record.y+Math.sin(t*Math.PI)*.17,mix(record.originZ,record.z,t))
@@ -952,6 +1127,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       peer.sitting=mix(peer.sitting,Number(Boolean(seat)),1-Math.exp(-dt*11))
       peer.circle.visible=!seat
       const gesture=articulated(peer,gait,seat?Math.PI:peer.heading,dt,peer.sitting)
+      actors.expression(peer,now)
       const label=gesture?peer.name+' '+gesture:peer.name
       if(peer.el.textContent!==label) peer.el.textContent=label
       peer.el.classList.toggle('has-emote',Boolean(gesture))
@@ -1002,7 +1178,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     blackjackChip(value){
       if(blackjackStake){bj.remove(blackjackStake);blackjackStake=null}
       if(!value||!seated?.startsWith('blackjack')) return
-      blackjackStake=group(bj,(Number(seated.at(-1))-1)*1.12,.984,.47)
+      blackjackStake=group(bj,(Number(seated.at(-1))-1)*1.12,.984,.655)
       for(let layer=0;layer<3;layer++) chip(blackjackStake,value,0,layer*.019,0,.071,layer===2)
     },
     rouletteChips(bets){
@@ -1049,7 +1225,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
         player.o.position.set((lane-4)*.69,0,4.15+((lane%3)*.65))
       }
     },
-    spinWheel(number,age=0){wheelSpin={number,started:performance.now()-age}},
+    spinWheel(number,age=0){wheelSpin={number,offset:rotor.rotation.y%tau,started:performance.now()-age}},
     setCabinet(id,mode,result=null){
       if(result?.variant===id&&result.stops&&!cabinetSpin){
         cabinetStops[id]=result.stops
@@ -1070,14 +1246,13 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
         slotStops[machine]=to
       }
     },
-    showSharedBlackjack(table,enabled){
+    showSharedBlackjack(table,enabled,serverTime){
       sharedBJMode=enabled
       sharedBJ=table
-      blackjackButtons.get('deal').marker.material=engraving(enabled?'SETZEN':'GEBEN','#ffe1a3',.42/.144)
-      for(const [action,{buttonTop}] of blackjackButtons){
-        const enabledNow=!enabled||(action==='deal'?table?.phase!=='turn'&&table?.phase!=='dealer':table?.phase==='turn')
-        buttonTop.material.emissive.set(enabledNow?'#5c3158':'#140e18')
-        buttonTop.material.emissiveIntensity=enabledNow?.38:.12
+      if(enabled){
+        const own=table?.players.find(person=>person.seat===seated)
+        const canDeal=!table||table.phase==='betting'&&!own||table.phase==='settled'&&table.endsAt<=serverTime
+        blackjackControls(canDeal,table?.phase==='turn'&&table.turn===own?.id)
       }
       if(enabled&&blackjackStake){bj.remove(blackjackStake);blackjackStake=null}
       paintTableCards()
@@ -1085,6 +1260,12 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     },
     showBlackjack(hand,last){
       const detail=last?.game==='blackjack'?last:null
+      const resultId=detail?.at??null
+      const newDeal=!liveHand&&(Boolean(hand)||resultId!==null&&resultId!==lastSoloResult)
+      if(newDeal) for(const [key,card] of tableCards) removeCard(key,card)
+      liveHand=Boolean(hand)
+      lastSoloResult=resultId
+      blackjackControls(!hand,Boolean(hand))
       blackjackView=hand?[hand.player,[...hand.dealer,null]]:[detail?.player??[],detail?.dealer??[]]
       paintTableCards()
     },

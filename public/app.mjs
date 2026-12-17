@@ -148,7 +148,6 @@ function open(page){
   if(page==='profile') profileMode=profile?.guest?'upgrade':'register'
   dialog.classList.toggle('game-dock',station&&Boolean(world))
   document.body.classList.toggle('at-station',station&&Boolean(seat))
-  document.body.classList.toggle('blackjack-console',page==='blackjack'&&Boolean(seat))
   if(!station) world?.releaseLook()
   if(page==='blackjack') updateBlackjackView()
   rendered=null
@@ -158,7 +157,7 @@ function open(page){
 function dismiss(){
   current=null;err='';info='';rendered=null
   dialog.close()
-  document.body.classList.remove('at-station','blackjack-console')
+  document.body.classList.remove('at-station')
   $('station-hud').hidden=true
   updateSeatPrompt()
 }
@@ -168,6 +167,31 @@ $('open-room').onclick=$('group-tile').onclick=()=>open('room')
 $('open-profile').onclick=()=>open('profile')
 for(const b of document.querySelectorAll('[data-open]')) b.onclick=()=>navigate(b.dataset.open,b.dataset.chair)
 $('near').onclick=()=>void seatAction(seat??nearest)
+const fullscreen=$('game-fullscreen'), viewport=$('viewport')
+function updateFullscreen(){
+  const active=document.fullscreenElement===viewport||viewport.classList.contains('game-expanded')
+  fullscreen.setAttribute('aria-label',active?'Vollbild verlassen':'Vollbild')
+  fullscreen.setAttribute('aria-pressed',String(active))
+}
+function expandGame(expanded){
+  viewport.classList.toggle('game-expanded',expanded)
+  document.body.classList.toggle('game-expanded-page',expanded)
+  updateFullscreen()
+}
+fullscreen.onclick=async()=>{
+  if(document.fullscreenElement===viewport){await document.exitFullscreen();return}
+  if(viewport.classList.contains('game-expanded')){expandGame(false);return}
+  if(document.fullscreenEnabled){
+    try{await viewport.requestFullscreen();return}catch{}
+  }
+  expandGame(true)
+}
+document.addEventListener('fullscreenchange',updateFullscreen)
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&viewport.classList.contains('game-expanded')&&!dialog.open&&!emoteMenu.open
+    &&!document.pointerLockElement) expandGame(false)
+})
+
 function toggleEmotes(){
   if(emoteMenu.open){emoteMenu.close();return}
   if(dialog.open||!world) return
@@ -367,7 +391,7 @@ function drawGame(){
 function groupBlackjack(){return Boolean(room&&!state.hand)}
 function updateBlackjackView(){
   const shared=groupBlackjack()
-  world?.showSharedBlackjack(shared?blackjackTable:null,shared)
+  world?.showSharedBlackjack(shared?blackjackTable:null,shared,Date.now()+nowOffset)
   if(!shared) world?.showBlackjack(state.hand,state.last)
 }
 function blackjackDisplay(){

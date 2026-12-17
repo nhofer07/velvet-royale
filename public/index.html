@@ -20,14 +20,13 @@
 </header>
 <main class="layout">
   <section class="viewport" id="viewport" aria-label="Begehbare 3D-Casinohalle">
-    <div id="world"></div>
-    <div class="scene-vignette"></div><div id="buzz-effect" hidden></div><div id="crosshair" aria-hidden="true"></div>
-    <div class="scene-heading"><div class="eyebrow"><span class="live-dot"></span><span id="floor-status">CASINO GEÖFFNET</span></div><h1>Die Royale <i>Spielhalle.</i></h1></div>
-    <div id="labels"></div>
-    <div id="smoke-status" role="status" hidden></div>
-    <div class="scene-footer">
-      <div class="movement" aria-label="Steuerung"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Laufen</span><span><kbd>Leertaste</kbd> Springen</span><span><kbd>E</kbd> Sitzen</span><button id="open-emotes" class="emote-launch" aria-keyshortcuts="B" aria-haspopup="dialog"><kbd>B</kbd> Emotes</button><span class="pointer-tip smoke-tip"><kbd>Z</kbd> Zigarette</span><span class="pointer-tip" id="look-hint">Klick oder Ziehen · Umschauen</span></div>
-      <button id="table-recenter" class="second-button" aria-keyshortcuts="T" aria-pressed="false" hidden>Tischblick (T)</button>
+    <div class="scene">
+      <div id="world"></div>
+      <div class="scene-vignette"></div><div id="buzz-effect" hidden></div><div id="crosshair" aria-hidden="true"></div>
+      <div class="scene-heading"><div class="eyebrow"><span class="live-dot"></span><span id="floor-status">CASINO GEÖFFNET</span></div><h1>Die Royale <i>Spielhalle.</i></h1></div>
+      <div id="labels"></div>
+      <div id="smoke-status" role="status" hidden></div>
+      <div id="scene-error" class="scene-error" hidden>Die 3D-Ansicht konnte nicht starten. Die Spiele sind über die Spielauswahl erreichbar.</div>
     </div>
     <div id="station-hud" hidden>
       <div class="station-heading"><div id="station-speaker"></div><div id="station-timer" role="timer" hidden></div></div>
@@ -41,8 +40,14 @@
       <div id="station-text" role="status"></div>
       <div id="station-actions"></div>
     </div>
-    <button id="near" class="gold-button seat-prompt" hidden></button>
-    <div id="scene-error" class="scene-error" hidden>Die 3D-Ansicht konnte nicht starten. Die Spiele sind über die Spielauswahl erreichbar.</div>
+    <div class="scene-footer">
+      <div class="movement" aria-label="Steuerung"><span class="walk-guide"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Laufen</span><span class="walk-guide"><kbd>Leertaste</kbd> Springen</span><button id="open-emotes" class="emote-launch" aria-keyshortcuts="B" aria-haspopup="dialog"><kbd>B</kbd> Emotes</button><span class="pointer-tip smoke-tip"><kbd>Z</kbd> Zigarette</span><span class="pointer-tip" id="look-hint">Klick oder Ziehen · Umschauen</span></div>
+      <div class="scene-controls">
+        <button id="table-recenter" class="second-button" aria-keyshortcuts="T" aria-pressed="false" hidden>Tischblick (T)</button>
+        <button id="near" class="gold-button seat-prompt" hidden></button>
+        <button id="game-fullscreen" class="second-button" aria-label="Vollbild" aria-pressed="false">⛶</button>
+      </div>
+    </div>
   </section>
   <aside class="side">
     <div class="side-heading"><div class="eyebrow">SPIELHALLE</div><h2>Dein nächstes Spiel</h2></div>

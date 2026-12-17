@@ -13,17 +13,17 @@ export const mod=(a,b)=>((a%b)+b)%b
 const ease=t=>1-(1-t)**3
 
 export function roulettePose(ms,number){
-  const progress=clamp((ms-445)/(wheelMs-445))
+  const progress=clamp((ms-375)/(wheelMs-375))
   const rotorEnd=tau*2.7
-  const rotor=rotorEnd*ease(progress)
+  const rotor=rotorEnd*(1-(1-progress)**1.66)
   const pocket=pockets.indexOf(number)/pockets.length*tau
+  const landing=clamp((progress-.64)/.36)
   const ballEnd=mod(rotorEnd+pocket,tau)-tau*7
-  const landing=clamp((progress-.65)/.35)
   return {
     rotor,
-    ball:mix(0,ballEnd,1-(1-progress)**2.1),
-    radius:mix(.938,.73,ease(landing)),
-    bounce:Math.sin(landing*5*Math.PI)*(1-landing)*.034
+    ball:mix(0,ballEnd,1-(1-progress)**2.08)+Math.sin(landing*5*Math.PI)*(1-landing)*.12,
+    radius:mix(.938,.733,ease(landing)),
+    bounce:Math.abs(Math.sin(landing*5*Math.PI))*(1-landing)*.045
   }
 }
 
