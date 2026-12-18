@@ -325,12 +325,12 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
       }else if(name==='clap'){
         const close=clapClose(time)
         point=v(side*mix(.192,.018,close),-.178,-.474)
-        rotation=angle(-.13,-side*Math.PI/2,side*.30)
+        rotation=angle(-.13,-side*Math.PI/2,side*.085)
         curl=.05
       }else if(name==='wave'){
         const wave=reduce?0:Math.sin(time*.012)*.49
-        point=v(.243+wave*.079,-.068+wave*.016,-.494)
-        rotation=angle(-.17,.23,-.27+wave)
+        point=v(.198+wave*.060,-.094+wave*.016,-.513)
+        rotation=angle(.14,Math.PI+.19,-.24+wave)
       }else if(name==='cheer'){
         point=v(side*.214,.086+Math.sin(time*.009+side)*.035,-.476)
         rotation=angle(.11,-side*.27,-side*.23)
@@ -385,7 +385,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
       }else if(name==='clap'){
         const close=clapClose(time)
         target.lerp(v(side*mix(.205,.018,close),.282,.313),lift)
-        rotation.set(.17,-side*Math.PI/2,side*.30)
+        rotation.set(.17,-side*Math.PI/2,side*.085)
         curl=.04
       }else if(name==='wave'&&index===1){
         const swing=reduce?0:Math.sin(time*.012)*.52
@@ -501,7 +501,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     }else{
       free.fingers.poleCurl=undefined
       reach(free,freeTarget,freePalm,v(free.side*.83,-.65,.38))
-      grip(free.fingers,.46-.14*sweep)
+      grip(free.fingers,.26-.075*sweep)
     }
     expression(figure,time*1000,.034+sway*.025-.13*spin.lean-.22*twerk.weight,direction*(.11-.22*flourish-.17*spin.lean))
     if(updateTissue) animateSoftTissue(figure.human,time,!reduce)

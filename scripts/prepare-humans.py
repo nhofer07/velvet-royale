@@ -190,6 +190,11 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
     for group, face in faces:
         centroid = [sum(vertices[i][axis] for i in face)/3 for axis in range(3)]
         mat = material(group, (abs(centroid[0]), centroid[1], centroid[2]))
+        if mat==1 and not dancer:
+            hand_weight=sum(weight for vertex in face for bone,weight in influence[vertex].items()
+                            if BONES[bone].startswith('finger'))
+            if hand_weight>.65:
+                mat=0
         tri = []
         for vertex in face:
             if vertex not in remap:
@@ -292,7 +297,7 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
         for side, sign in [('L',1),('R',-1)]:
             shoulder, elbow, wrist = [rests[idx[name+'.'+side]]
                                      for name in ('upperarm01','lowerarm01','wrist')]
-            end=abs(wrist[0])-.022
+            end=abs(wrist[0])-.048
             start=abs(shoulder[0])-.036
             sections=26
             segments=20
