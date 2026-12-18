@@ -438,7 +438,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     grip(hand.fingers,hand.fingers.poleCurl)
   }
 
-  function dance(figure,time,pole,floorY,index,radius){
+  function dance(figure,time,pole,floorY,index,radius,updateTissue=true){
     const step=poleStep(time,index,reduce)
     const {direction,inside,feet,phase,shift,fraction,spin,twerk}=step
     const azimuth=step.angle+direction*spin.turn+twerk.sway*.082
@@ -504,7 +504,44 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
       grip(free.fingers,.46-.14*sweep)
     }
     expression(figure,time*1000,.034+sway*.025-.13*spin.lean-.22*twerk.weight,direction*(.11-.22*flourish-.17*spin.lean))
-    animateSoftTissue(figure.human,time,!reduce)
+    if(updateTissue) animateSoftTissue(figure.human,time,!reduce)
   }
-  return {avatar,firstPerson,pose,expression,dance}
+  function privateDance(figure,time,pole,floorY){
+    const blend=between(time,0,1.4)
+    if(blend===0) return
+    const beat=reduce?0:time*Math.PI*2*.73
+    const sway=Math.sin(beat)*.075
+    const center=v(pole.x+sway,floorY,pole.z-.76+Math.cos(beat*.5)*.064)
+    const footPositions=figure.human.legs.map(rig=>rig.foot.getWorldPosition(v()))
+    figure.o.position.lerp(center,blend)
+    const yaw=figure.o.rotation.y
+    const turn=Math.atan2(Math.sin(Math.PI-yaw),Math.cos(Math.PI-yaw))
+    figure.o.rotation.y=yaw+turn*blend+Math.sin(beat*.46)*.26*blend
+    figure.body.position.y=mix(figure.body.position.y,-.074+Math.cos(beat)*.026,blend)
+    figure.torso.rotation.x=mix(figure.torso.rotation.x,.06+Math.cos(beat*.51)*.10,blend)
+    figure.torso.rotation.z=mix(figure.torso.rotation.z,Math.sin(beat)*.15,blend)
+    figure.o.updateWorldMatrix(true,true)
+    for(const [index,limb] of figure.legs.entries()){
+      const side=index===0?-1:1
+      const contact=v(pole.x+side*.14,floorY+figure.human.ankle,pole.z-.78+side*.075)
+      const foot=footPositions[index].lerp(contact,blend)
+      foot.y+=Math.sin(Math.PI*blend)*(.069-index*.022)
+      solveJoint(limb.leg,limb.shin,limb.upperLength,limb.lowerLength,
+        figure.body.worldToLocal(foot),v(-side*.24,.01,1))
+      limb.plant??=new T.Quaternion()
+      limb.plant.setFromEuler(angle(0,(Math.PI-figure.o.rotation.y)*blend,0))
+    }
+    for(const hand of figure.joints){
+      const swing=Math.sin(beat*.7+hand.side)*.065
+      const wrist=hand.fingers.palm.getWorldPosition(v())
+      const pose=v(hand.side*(.29+swing),.14+hand.side*sway*2,.13)
+      hand.fingers.poleCurl=undefined
+      reach(hand,figure.torso.worldToLocal(wrist).lerp(pose,blend),
+        angle(mix(1.6,2.50,blend),hand.side*.12,hand.side*(.39+swing*3)),v(hand.side,-.66,.35))
+      grip(hand.fingers,.24)
+    }
+    expression(figure,time*1000,.04,-Math.sin(beat*.6)*.18)
+    animateSoftTissue(figure.human,time+8,!reduce)
+  }
+  return {avatar,firstPerson,pose,expression,dance,privateDance}
 }

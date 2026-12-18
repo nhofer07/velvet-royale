@@ -1,7 +1,7 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
 import {prepareHumans} from '/humans.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 const modelResponse=await fetch('/humans.json')
 if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
@@ -14,7 +14,7 @@ export const stations={
   bar:{name:'Bar',x:barLayout.x,z:barLayout.z+.13,label:2.34,color:'#e9a978'},
   lounge:{name:'Velvet Loge',...loungeLayout,label:2.34,color:'#e7b5cf'}
 }
-export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction,onLook,onView,onSmoke,onPosition}) {
+export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTableAction,onLook,onView,onSmoke,onPosition}) {
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.65))
   renderer.toneMapping=T.ACESFilmicToneMapping
@@ -33,6 +33,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   const clickable=[], tableActions=[]
   let ownPlayerId=null
   let destination=null, route=[], near=null, prevNear=null, seated=null, seatBlend=0, guideSeat=null, guideExact=false
+  let escort=null, loungeReserved=false
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
   const signal=new T.Vector3()
   let wheelSpin=null
@@ -802,36 +803,47 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
   const dancers=[]
   const revueFloor=.185, poleRadius=.034
   const revueStarted=performance.now()
-  for(const [index,color] of [0xc65a8a,0x268b86,0xba8641].entries()){
+  for(const [index,dancer] of revueDancers.entries()){
+    const {name,model,color}=dancer
     const x=7.02, z=3.34+index*1.38
     cyl(scene,poleRadius,poleRadius,2.64,x,.19+1.32,z,polished,18)
     cyl(scene,.139,.160,.034,x,.207,z,polished,24)
     tor(scene,.50,.017,x,.204,z,mat(color,.11,.42,color,.32))
-    const figure=avatar(x+.09,z-.35,color,false,false,['amber','jade','rose'][index])
+    const figure=avatar(x+.09,z-.35,color,false,false,model)
     figure.o.position.y=revueFloor
     figure.o.rotation.y=-Math.PI/2
     figure.circle.visible=false
-    dancers.push({figure,pole:new T.Vector3(x,0,z)})
+    const label=document.createElement('button')
+    label.className='world-tag revue-name';label.textContent=name;label.style.setProperty('--tag','#e7b5cf')
+    label.hidden=true
+    label.addEventListener('click',()=>onDancer(index))
+    overlay.append(label)
+    dancers.push({figure,pole:new T.Vector3(x,0,z),label,anchor:new T.Vector3(x-.63,1.56,z)})
     lamp(scene,x-.36,2.73,z,[0xff74b0,0x8bf5e9,0xffcb71][index],8,4)
   }
   sign(scene,'VELVET REVUE','BÜHNE','#f8c5c6',7.99,2.63,4.72,3.10,.66).rotation.y=-Math.PI/2
-  const lounge=platform(loungeLayout.x,loungeLayout.z,1.80,1.03,aubergine)
-  box(lounge,3.54,2.25,.12,0,1.22,1.00,rail)
-  for(const x of [-1.66,1.66]){
-    box(lounge,.11,2.20,1.79,x,1.24,.11,rail)
-    box(lounge,.29,2.04,.21,x,1.21,-.78,purple)
+  const lounge=platform(loungeLayout.x,loungeLayout.z,1.07,1.35,aubergine)
+  box(lounge,2.18,2.25,.12,0,1.22,1.30,rail)
+  for(const x of [-1.04,1.04]){
+    box(lounge,.09,2.20,2.56,x,1.24,.05,rail)
+    box(lounge,.23,2.04,.21,x,1.21,-1.13,purple)
   }
-  box(lounge,3.31,.092,.14,0,2.35,.86,brass)
-  sign(lounge,'VELVET LOGE','PRIVATE SHOW','#f3c7d9',0,2.02,.92,2.55,.50).rotation.y=Math.PI
+  box(lounge,2.12,.093,.15,0,2.35,1.21,brass)
+  sign(lounge,'VELVET LOGE','PRIVATE SHOW','#f3c7d9',0,2.02,1.22,1.77,.41).rotation.y=Math.PI
+  // The return wall conceals the booth from the casino aisle.
+  box(scene,.13,2.18,1.21,8.36,1.09,2.45,rail)
+  box(scene,.15,.035,1.20,8.36,2.19,2.45,brass)
   const hostSeat=seats['lounge-0']
   seat(scene,hostSeat.x,hostSeat.z,aubergine)
-  const loungePole=new T.Vector3(loungeLayout.x,0,loungeLayout.z-.12)
+  const loungePole=new T.Vector3(loungeLayout.x,0,loungeLayout.z+.09)
   cyl(scene,poleRadius,poleRadius,2.14,loungePole.x,1.25,loungePole.z,polished,18)
   cyl(scene,.146,.165,.035,loungePole.x,.208,loungePole.z,polished,24)
-  lamp(lounge,0,2.34,-.53,0xffc7cf,5,4)
-  const loungePerformer=avatar(loungePole.x,loungePole.z,0x9667ac,false,false,'amber')
-  loungePerformer.circle.visible=false
-  loungePerformer.o.visible=false
+  lamp(lounge,-.33,2.34,-.53,0xffc7cf,5,4)
+  const routeMarker=document.createElement('span')
+  routeMarker.className='world-tag revue-guide';routeMarker.style.setProperty('--tag','#d6a86f')
+  routeMarker.hidden=true
+  overlay.append(routeMarker)
+  const markerPos=new T.Vector3()
   let loungeVisit=null
   const player=avatar(0,4.52,0xa14675)
   player.o.visible=false
@@ -853,6 +865,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     sphere(floor,.092,x,.62,z,amber)
   }
   for(const [id,s] of Object.entries(stations)){
+    if(id==='lounge') continue
     const el=document.createElement('button')
     el.className='world-tag';el.textContent=s.name;el.style.setProperty('--tag',s.color)
     el.addEventListener('click',()=>onOpen(id))
@@ -920,6 +933,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     }
     if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(k)){
       e.preventDefault();keys.add(k);destination=null;route=[];guideSeat=null
+      if(escort&&['w','a','s','d','arrowup','arrowdown'].includes(k)) escort.follow=false
     }
     if(k==='e' && (near||seated) && !e.repeat){e.preventDefault();onSeatKey(seated??near)}
   })
@@ -1021,6 +1035,49 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     if(seated&&document.pointerLockElement===canvas) document.exitPointerLock()
     onLook(document.pointerLockElement===canvas&&!seated,Boolean(seated))
   })
+  function canTalkTo(index){
+    const dancer=dancers[index]
+    const p=player.o.position
+    return Boolean(dancer&&!seated&&!escort&&p.x<6.88&&Math.hypot(p.x-dancer.anchor.x,p.z-dancer.anchor.z)<1.9)
+  }
+  function escortPath(index){
+    const dancer=dancers[index]
+    const entrance=loungeLayout.entrance
+    return [
+      new T.Vector3(6.10,0,dancer.pole.z),
+      new T.Vector3(6.10,0,entrance),
+      new T.Vector3(loungeLayout.x,0,entrance),
+      new T.Vector3(loungeLayout.x,0,hostSeat.z+.42)
+    ]
+  }
+  function advanceEscort(dt){
+    if(!escort) return
+    const {figure}=dancers[escort.index]
+    const p=figure.o.position
+    const next=escort.path[0]
+    const playerDistance=Math.hypot(p.x-player.o.position.x,p.z-player.o.position.z)
+    let walking=false,facing=escort.facing
+    if(next){
+      const dx=next.x-p.x,dz=next.z-p.z, gap=Math.hypot(dx,dz)
+      if(gap<.035) escort.path.shift()
+      else if(playerDistance<3.0){
+        const distance=Math.min(gap,dt*1.63)
+        p.x+=dx/gap*distance;p.z+=dz/gap*distance
+        facing=Math.atan2(dx,dz)
+        walking=true
+      }
+      p.y=mix(p.y,0,Math.min(1,dt*10))
+    }else{
+      facing=Math.atan2(player.o.position.x-p.x,player.o.position.z-p.z)
+    }
+    escort.facing=facing
+    articulated(figure,walking,facing,dt)
+    actors.expression(figure,performance.now())
+    markerPos.set(p.x,p.y+figure.human.height+.14,p.z)
+    routeMarker.textContent=next?revueDancers[escort.index].name+' · Folge mir':revueDancers[escort.index].name+' · Hier ist die Loge'
+    if(seated) routeMarker.hidden=true
+    else project(routeMarker,markerPos)
+  }
   function playerAtBlackjack(person){
     return person.id===ownPlayerId?seated===person.seat:peers.get(person.id)?.seat===person.seat
   }
@@ -1035,7 +1092,9 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     const turn=Math.atan2(Math.sin(facing-figure.body.rotation.y),Math.cos(facing-figure.body.rotation.y))
     figure.body.rotation.y+=turn*Math.min(1,dt*19)
     const stride=moving?Math.sin(elapsed*13)*.52:0
-    figure.legs.forEach(({leg,shin},i)=>{
+    figure.legs.forEach((limb,i)=>{
+      const {leg,shin}=limb
+      limb.plant=null
       const step=i===0?stride:-stride
       leg.rotation.x=mix(step,-1.47,sitting)
       shin.rotation.x=mix(Math.max(0,-step*.46),1.49,sitting)
@@ -1178,7 +1237,19 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       const strafe=Number(keys.has('d'))-Number(keys.has('a'))
       x=Math.sin(viewYaw)*forward-Math.cos(viewYaw)*strafe
       z=Math.cos(viewYaw)*forward+Math.sin(viewYaw)*strafe
-      if(destination){
+      if(escort?.follow){
+        const leader=dancers[escort.index].figure.o.position
+        const followPoint=escort.path.length?leader:new T.Vector3(hostSeat.x,0,hostSeat.approach)
+        x=followPoint.x-o.position.x;z=followPoint.z-o.position.z
+        const gap=Math.hypot(x,z)
+        if(gap>.13){
+          const desired=Math.atan2(leader.x-o.position.x,leader.z-o.position.z)
+          const turn=Math.atan2(Math.sin(desired-viewYaw),Math.cos(desired-viewYaw))
+          viewYaw+=turn*Math.min(1,dt*5)
+          viewPitch=mix(viewPitch,-.09,Math.min(1,dt*5))
+        }
+        if(gap<(escort.path.length?1.14:.16)) x=z=0
+      }else if(destination){
         x=destination.x-o.position.x;z=destination.z-o.position.z
         if(Math.hypot(x,z)<.105){destination=route.shift()??null;x=z=0}
         else {
@@ -1192,8 +1263,8 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     const previousX=o.position.x, previousZ=o.position.z
     if(length>.01){
       x/=length;z/=length
-      let nx=T.MathUtils.clamp(o.position.x+x*dt*4.45,-10.56,10.56)
-      let nz=T.MathUtils.clamp(o.position.z+z*dt*4.45,-6.05,7.25)
+      let nx=T.MathUtils.clamp(o.position.x+x*dt*(escort?.follow?2.54:4.45),-10.56,10.56)
+      let nz=T.MathUtils.clamp(o.position.z+z*dt*(escort?.follow?2.54:4.45),-6.05,7.25)
       for(const s of Object.values(stations)){
         const old=(o.position.x-s.x)**2/5.4+(o.position.z-s.z)**2/1.26
         const next=(nx-s.x)**2/5.4+(nz-s.z)**2/1.26
@@ -1239,7 +1310,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     const pitch=viewPitch+Math.cos(elapsed*1.8)*intox*.012-bow*.53
     const shift=fullTable?(stations[spot.game].x-spot.x)*.13:0
     camera.position.set(o.position.x+shift*seatBlend+Math.sin(yaw)*bow*.14,
-      1.61+lift*seatBlend+height+bob-bow*.19,o.position.z+(spot?.game==='bar'?-back:back)*seatBlend+Math.cos(yaw)*bow*.14)
+      1.61+lift*seatBlend+height+bob-bow*.19,o.position.z+(spot?.game==='bar'||spot?.game==='lounge'?-back:back)*seatBlend+Math.cos(yaw)*bow*.14)
     target.set(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch))
     camera.lookAt(target)
     camera.rotateZ(roll)
@@ -1248,8 +1319,19 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     let nearest=.97
     if(!seated){
       for(const [id,spot] of Object.entries(seats)){
+        if(id==='lounge-0'&&(!loungeReserved||escort?.path.length)) continue
         const distance=Math.hypot(o.position.x-spot.x,o.position.z-spot.approach)
         if(distance<nearest && (!guideSeat||id===guideSeat) && !Array.from(peers.values()).some(peer=>peer.seat===id)){near=id;nearest=distance}
+      }
+    }
+    if(!seated&&!near){
+      if(escort?.path.length) near='lounge-follow'
+      else{
+        let distance=Infinity
+        for(const [index,dancer] of dancers.entries()){
+          const gap=Math.hypot(o.position.x-dancer.anchor.x,o.position.z-dancer.anchor.z)
+          if(gap<distance&&canTalkTo(index)){near='revue-'+index;distance=gap}
+        }
       }
     }
     if(prevNear!==near){onNear(near);prevNear=near}
@@ -1376,16 +1458,46 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
       }else controlTouch=null
     }
     actors.firstPerson(gesture,tableTop,interaction)
-    dancers.forEach(({figure,pole},index)=>actors.dance(figure,(now-revueStarted)/1000,pole,revueFloor,index,poleRadius))
+    dancers.forEach(({figure,pole,label,anchor},index)=>{
+      if(index===loungeVisit?.index) label.hidden=true
+      else if(index!==escort?.index){
+        figure.o.visible=true;figure.body.rotation.y=0
+        actors.dance(figure,(now-revueStarted)/1000,pole,revueFloor,index,poleRadius)
+        if(canTalkTo(index)) project(label,anchor)
+        else label.hidden=true
+      }else label.hidden=true
+    })
+    if(escort) advanceEscort(dt)
+    else routeMarker.hidden=true
     if(loungeVisit){
-      const age=now-loungeVisit.started
-      loungePerformer.o.visible=age<loungeVisit.duration&&(loungeVisit.offer==='dance'||age<12700)
-      if(loungePerformer.o.visible) actors.dance(loungePerformer,age/1000,loungePole,revueFloor,0,poleRadius)
-    }else loungePerformer.o.visible=false
+      const seconds=Math.max(0,now-loungeVisit.started)/1000
+      const {figure}=dancers[loungeVisit.index]
+      figure.o.visible=seconds*1000<loungeVisit.duration
+      if(figure.o.visible){
+        const walkIn=loungeVisit.entry?1.12:0
+        const age=Math.max(0,seconds-walkIn)
+        const poleTime=loungeVisit.offer==='company'?Math.min(age,8):age
+        figure.body.rotation.y=0
+        actors.dance(figure,poleTime,loungePole,revueFloor,loungeVisit.index,poleRadius,age<=8||loungeVisit.offer==='dance')
+        if(seconds<walkIn){
+          const end=figure.o.position.clone()
+          const {entry}=loungeVisit
+          const progress=seconds/walkIn
+          const stride=progress*progress*(3-2*progress)
+          const facing=Math.atan2(end.x-entry.x,end.z-entry.z)
+          figure.o.position.copy(entry).lerp(end,stride)
+          figure.o.rotation.y=0
+          articulated(figure,progress>.06&&progress<.88,facing,dt)
+          actors.expression(figure,now)
+        }else if(loungeVisit.offer==='company'&&age>8){
+          actors.privateDance(figure,age-8,loungePole,revueFloor)
+        }
+      }
+    }
     renderer.render(scene,activeCamera())
   })
   function walkToStation(game,chair){
-    if(seated) return false
+    if(seated||escort) return false
     const free=Object.entries(seats).filter(([id,spot])=>spot.game===game&&(chair?id===chair:id!=='slots-2') && !Array.from(peers.values()).some(peer=>peer.seat===id))
     if(!free.length) return false
     free.sort((a,b)=>Math.abs(a[1].x-player.o.position.x)-Math.abs(b[1].x-player.o.position.x))
@@ -1399,9 +1511,41 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     destination=route.shift()
     return true
   }
+  function walkToRevue(){
+    if(seated||escort) return false
+    const p=player.o.position
+    const approach=new T.Vector3(5.22,0,4.72)
+    route=p.z<1.6?[new T.Vector3(p.x,0,1.7),new T.Vector3(5.22,0,1.7),approach]:[approach]
+    destination=route.shift()
+    return true
+  }
+  function startEscort(index){
+    if(!dancers[index]||seated||escort) return false
+    const {figure,pole}=dancers[index]
+    // A resumed booking starts at the entrance if the guest already reached it.
+    const p=player.o.position
+    const inside=p.x>8.66&&p.z>=loungeLayout.entrance
+    escort={index,path:inside?[new T.Vector3(hostSeat.x,0,hostSeat.z+.42)]:escortPath(index),
+      facing:inside?0:figure.o.rotation.y,follow:true}
+    if(inside) figure.o.position.set(p.x,0,Math.min(p.z+.55,hostSeat.z+.42))
+    else if(Math.hypot(p.x-pole.x,p.z-pole.z)>2.7) escort.follow=false
+    figure.o.rotation.y=0
+    destination=null;route=[];guideSeat=null
+    return true
+  }
   return {
     lockLook,
     releaseLook,
+    canTalkTo,
+    walkToRevue,
+    startEscort,
+    followEscort(){
+      if(escort) escort.follow=true
+    },
+    reserveLounge(visit){
+      loungeReserved=visit
+      if(!visit) escort=null
+    },
     toggleTableView(){
       if(!['roulette','blackjack'].includes(seats[seated]?.game)) return
       keys.clear();stopDrag()
@@ -1413,8 +1557,13 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onTableAction
     },
     setBuzz(effect){buzz=effect},
     setLounge(visit,offset){
-      loungeVisit=visit?{offer:visit.offer,duration:visit.until-visit.started,
-        started:performance.now()-Math.max(0,Date.now()+offset-visit.started)}:null
+      if(!visit){loungeVisit=null;return}
+      if(loungeVisit?.booking===visit.started) return
+      const index=visit.dancer??0
+      const entry=escort?.index===index?dancers[index].figure.o.position.clone():null
+      escort=null
+      loungeVisit={index,entry,booking:visit.started,offer:visit.offer,duration:visit.until-visit.started,
+        started:performance.now()-Math.max(0,Date.now()+offset-visit.started)}
     },
     serveDrink(){servedAt=performance.now()},
     setChip(value){

@@ -101,7 +101,7 @@ function makeHeadDecor(anchor,model,index,dancer,material,irisColor){
   const eyes=model.eyes.map(([x,y,z])=>{
     const eye=new T.Group()
     eye.position.set(x,y,z)
-    const offset=.013
+    const offset=.0169
     addOval(eye,iris,0,-.0012,offset,.0056,.0056,.0019)
     addOval(eye,pupil,0,-.0012,offset+.0016,.0024,.0024,.00085)
     decoration.add(eye)

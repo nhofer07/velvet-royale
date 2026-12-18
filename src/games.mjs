@@ -1,4 +1,4 @@
-import {drinks,loungeOffers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
+import {drinks,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
 
 export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
@@ -74,14 +74,24 @@ const settleHand = (s, stood) => {
 }
 export function gameAction(s, data, room) {
   const {action,bet,choice}=data
-  if(action==='lounge'){
-    const offer=Object.hasOwn(loungeOffers,choice)?loungeOffers[choice]:null
-    if(!offer) return 'Wähle ein Angebot der Loge.'
+  if(action==='lounge'||action==='lounge-start'){
     const now=Date.now()
-    if(s.lounge?.until>now) return 'Deine Loge ist bereits reserviert.'
+    const visit=s.lounge
+    if(action==='lounge-start'){
+      if(!visit||visit.started==null&&visit.expires<=now||visit.started!=null&&visit.until<=now)
+        return 'Sprich eine Tänzerin an der Bühne an, um eine Loge zu buchen.'
+      if(visit.started==null){
+        visit.started=now
+        visit.until=now+loungeOffers[visit.offer].duration
+      }
+      return
+    }
+    const offer=Object.hasOwn(loungeOffers,choice)?loungeOffers[choice]:null
+    if(!offer||!Number.isInteger(data.dancer)||!revueDancers[data.dancer]) return 'Wähle ein Angebot einer Tänzerin.'
+    if(visit&&(visit.started==null?visit.expires:visit.until)>now) return 'Deine Loge ist bereits reserviert.'
     if(s.chips<offer.price) return 'Für dieses Angebot reichen die Chips nicht.'
     s.chips-=offer.price
-    s.lounge={offer:choice,started:now,until:now+offer.duration}
+    s.lounge={offer:choice,dancer:data.dancer,expires:now+5*60*1000,started:null,until:null}
     return
   }
   if(action==='drink'){

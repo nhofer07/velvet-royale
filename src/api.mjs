@@ -223,7 +223,7 @@ export async function api(req,db,hosted=false) {
     }
     // Existing solo hands stay playable. New group hands are funded at the common table.
     if((profile.room||state.blackjackRoom)&&data.action==='blackjack') return fail('Setze am Blackjack-Tisch.',409)
-    if(data.action==='lounge'&&owner.room&&!await select("SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat='lounge-0' AND at>?",
+    if(data.action==='lounge-start'&&owner.room&&!await select("SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat='lounge-0' AND at>?",
       owner.room,owner.id,Date.now()-seatLifetime)) return fail('Nimm zuerst in der Loge Platz.',409)
     const collected=await collectPending(state)
     if(owner.room&&data.action==='roulette'){
@@ -232,6 +232,15 @@ export async function api(req,db,hosted=false) {
     }
     const error=gameAction(state,data,null)
     if(error && !collected) return fail(error)
+    if(data.action==='lounge'&&!error&&owner.room){
+      const now=Date.now()
+      const reserved=await run(`UPDATE profiles SET state=?,version=version+1 WHERE id=? AND version=? AND room=?
+        AND NOT EXISTS (SELECT 1 FROM profiles p WHERE p.room=? AND p.id<>? AND
+          coalesce(json_extract(p.state,'$.lounge.until'),json_extract(p.state,'$.lounge.expires'))>?)`,
+        JSON.stringify(state),owner.id,owner.version,owner.room,owner.room,owner.id,now)
+      if(!reserved.meta.changes) return fail('Die Loge ist gerade belegt. Versuch es in Kürze erneut.',409)
+      return json(packet(owner,state))
+    }
     if(!await save(owner,state)) return fail('Dein Spielstand hat sich geändert. Versuche es erneut.',409)
     if(error) return fail(error)
     return json(packet(owner,state))

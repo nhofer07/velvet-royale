@@ -1,5 +1,5 @@
 import {roomRealtime} from '/realtime.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,loungeOffers,barServiceStopped,barRefusal,mod,clamp,denominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,loungeOffers,revueDancers,barServiceStopped,barRefusal,mod,clamp,denominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
 
 const $=(id)=>document.getElementById(id)
 const dialog=$('dialog'), body=$('dialog-body'), emoteMenu=$('emote-menu')
@@ -19,6 +19,7 @@ let seat=null, nearest=null, tableRound=null, wheelView=null, slotsView=null
 let blackjackTable=null, rouletteWindow=null, barLockedUI=false
 let rouletteMoves=[], rouletteSending=false
 let blackjackBets=[], blackjackSending=false, loungeDisplayed=false
+let talkingDancer=null, loungeReserved=false
 let cabinetGame=defaultCabinetGame, cabinetMode='game'
 try{
   const saved=localStorage.getItem('velvet-cabinet')
@@ -105,7 +106,8 @@ function sync(data){
   if(oldState.hand!==state.hand && (oldState.hand||state.hand) || oldState.last?.at!==state.last?.at && state.last?.game==='blackjack'){
     if(current==='blackjack'||seats[seat]?.game==='blackjack') updateBlackjackView()
   }
-  if(oldState.lounge?.until!==state.lounge?.until) updateLounge()
+  if(oldState.lounge?.expires!==state.lounge?.expires||oldState.lounge?.until!==state.lounge?.until)
+    updateLounge()
   if(oldState.buzz?.until!==state.buzz?.until) {
     world?.setBuzz(state.buzz&&{...state.buzz,until:state.buzz.until-nowOffset})
     const amount=state.buzz?Math.min(state.buzz.level/4.5,1):0
@@ -263,6 +265,11 @@ window.addEventListener('keydown',e=>{
 function navigate(game,chair){
   if(worldLoading){pendingStation={game,chair};showToast('Die 3D-Halle lädt …');return}
   if(!world){open(game);return}
+  if(game==='lounge'&&!seat){
+    if(!world.walkToRevue()){world.followEscort();return}
+    showToast('Sprich eine Tänzerin an der Revue-Bühne an.')
+    return
+  }
   if(seat){
     if(seats[seat].game===game&&(!chair||chair===seat)) open(game)
     else showToast('Steh zuerst mit E auf.')
@@ -275,7 +282,8 @@ function navigate(game,chair){
 function updateSeatPrompt(){
   const button=$('near')
   button.hidden=!seat&&!nearest
-  button.textContent=seat?'Aufstehen (E)':'Sitzen (E)'
+  button.textContent=seat?'Aufstehen (E)':nearest==='lounge-follow'?'Folgen (E)':
+    nearest?.startsWith('revue-')?`${revueDancers[Number(nearest.slice(6))].name} ansprechen (E)`:'Sitzen (E)'
   $('table-recenter').hidden=!['roulette','blackjack'].includes(seats[seat]?.game)
   document.body.classList.toggle('seated',Boolean(seat))
 }
@@ -305,10 +313,19 @@ async function seatAction(id){
     },true)
     return
   }
+  if(id==='lounge-follow'){world?.followEscort();return}
+  if(id.startsWith('revue-')){talkToDancer(Number(id.slice(6)));return}
   if(id!==nearest) return
   await task(async()=>{
     if(room) await api('sit',{seat:id})
     if(['roulette','blackjack'].includes(seats[id].game)&&!room) await guest()
+    if(id==='lounge-0'){
+      try{sync(await api('game',{action:'lounge-start'}))}
+      catch(error){
+        if(room) await api('stand',{})
+        throw error
+      }
+    }
     setSeat(id)
     clearTimeout(noticeTimer)
     $('toast').textContent=''
@@ -404,8 +421,7 @@ function drawGame(){
       <button class="second-button" data-action="roulette-undo" ${locked||!rouletteBets().length?'disabled':''}>Letzten Chip zurücknehmen</button>
       <p class="rules">Rot und Schwarz zahlen 2×, die grüne Null 36×.</p>`
   }else if(game==='lounge'){
-    content=`<div class="drink-menu">${Object.entries(loungeOffers).map(([id,offer])=>
-      `<button class="second-button" data-action="lounge" value="${id}" ${offer.price>state.chips||loungeActive()?'disabled':''}>${offer.label} <strong>${offer.price} Chips</strong></button>`).join('')}</div>`
+    content='<p class="desc">Die Tänzerinnen nehmen Buchungen direkt an der Bühne an.</p>'
   }else if(game==='blackjack'){
     const dealer=hand?[...hand.dealer,null]:result?.dealer??[]
     const player=hand?.player??result?.player??[]
@@ -511,10 +527,47 @@ function wagered(entries){return entries.reduce((sum,w)=>sum+w.bet,0)}
 function loungeActive(){
   return Boolean(state.lounge?.until>Date.now()+nowOffset)
 }
+function hasLoungeReservation(){
+  const visit=state.lounge
+  return Boolean(visit&&(visit.started==null?visit.expires:visit.until)>Date.now()+nowOffset)
+}
 function updateLounge(){
-  const present=seats[seat]?.game==='lounge'&&loungeActive()
-  world?.setLounge(present?state.lounge:null,nowOffset)
-  if(!present) $('lounge-curtain').hidden=true
+  loungeReserved=hasLoungeReservation()
+  world?.reserveLounge(loungeReserved)
+  world?.setLounge(seat==='lounge-0'&&loungeActive()?state.lounge:null,nowOffset)
+}
+function talkToDancer(index){
+  if(busy||!world?.canTalkTo(index)) return
+  if(hasLoungeReservation()){
+    const dancer=state.lounge.dancer??0
+    if(dancer!==index){showToast(`Deine Buchung ist bei ${revueDancers[dancer].name}.`);return}
+    beginEscort(dancer)
+    return
+  }
+  talkingDancer=index
+  open('revue')
+}
+function drawRevue(){
+  const dancer=revueDancers[talkingDancer]
+  if(!dancer) return
+  modal(dancer.name,'VELVET REVUE',`<p class="desc">Wenn du möchtest, zeige ich dir meine private Loge. Was darf es sein?</p>
+    <div class="drink-menu">${Object.entries(loungeOffers).map(([id,offer])=>
+      `<button class="second-button" data-action="lounge-book" value="${id}" ${offer.price>state.chips?'disabled':''}>
+        <span>${offer.label}</span><strong>${offer.price} Chips</strong></button>`).join('')}</div>`)
+}
+function beginEscort(index){
+  dismiss()
+  if(world?.startEscort(index))
+    showToast(`${revueDancers[index].name} · Komm mit, ich zeige dir den Weg.`)
+}
+function bookLounge(offer){
+  if(!world?.canTalkTo(talkingDancer)||!Object.hasOwn(loungeOffers,offer)) return
+  const dancer=talkingDancer
+  void task(async()=>{
+    await guest()
+    sync(await api('game',{action:'lounge',choice:offer,dancer}))
+    beginEscort(dancer)
+  })
 }
 function physicalHUD(){
   const game=current
@@ -535,9 +588,9 @@ function physicalHUD(){
   }
   if(game==='lounge'){
     loungeDisplayed=loungeActive()
-    text=loungeDisplayed?'Deine Loge ist reserviert.':'Guten Abend. Möchtest du einen privaten Tanz oder diskrete Begleitung?'
-    buttons=Object.entries(loungeOffers).map(([id,offer])=>
-      `<button data-station="lounge" value="${id}" ${loungeDisplayed||offer.price>state.chips?'disabled':''}>${offer.label} <strong>${offer.price} Chips</strong></button>`).join('')
+    const name=revueDancers[state.lounge?.dancer??0].name
+    speaker.textContent=loungeDisplayed?name:'Velvet Loge'
+    text=loungeDisplayed?(state.lounge.offer==='company'?'Ein Tanz nur für dich.':'Mach es dir bequem.'):'Der Auftritt ist vorbei.'
   }
   if(game==='slots'){
     if(seat==='slots-2'){
@@ -580,7 +633,6 @@ $('station-actions').addEventListener('click',e=>{
   if(!button) return
   const action=button.dataset.station
   if(action==='drink') play('bar','drink',button.value)
-  else if(action==='lounge') play('lounge','lounge',button.value)
   else if(action==='bet') selectChip(+button.value)
   else if(action==='undo') queueRoulette(null)
   else if(action==='reset') play(current,'reset')
@@ -620,6 +672,7 @@ function paint(){
   if(!current)return
   if(current==='room') drawRoom()
   else if(current==='profile') drawProfile()
+  else if(current==='revue') drawRevue()
   else {
     if(!state.hand&&!state.pending&&bet>state.chips&&state.chips>=10){
       bet=gameChoices(current).filter(v=>v<=state.chips).at(-1)
@@ -641,11 +694,8 @@ function updateCountdown(){
 }
 function animate(){
   const time=now()
-  if(seats[seat]?.game==='lounge'){
-    if(loungeDisplayed!==loungeActive()){updateLounge();if(current==='lounge') paint()}
-    const age=Date.now()+nowOffset-(state.lounge?.started??0)
-    $('lounge-curtain').hidden=!(loungeActive()&&state.lounge.offer==='company'&&age>12000)
-  }
+  if(loungeReserved!==hasLoungeReservation()) updateLounge()
+  if(current==='lounge'&&seat&&loungeDisplayed!==loungeActive()) paint()
   if(current==='bar'&&barLockedUI!==barServiceStopped(state.buzz,Date.now()+nowOffset)) paint()
   if((current==='roulette'||current==='blackjack')&&seat) updateStationTimer()
   if(slotsView){
@@ -871,7 +921,7 @@ body.addEventListener('click',event=>{
   if(action==='profile-mode'){profileMode=button.value;err='';info='';paint();return}
   if(action==='blackjack'||action==='roulette'){navigate(action);return}
   if(action==='stand-seat'){void seatAction(seat);return}
-  if(action==='lounge'){play('lounge','lounge',button.value);return}
+  if(action==='lounge-book'){bookLounge(button.value);return}
   if(action==='drink'){play('bar','drink',button.value);return}
   if(['play','hit','stand','reset'].includes(action)){play(current,action);return}
   void task(async()=>{
@@ -950,6 +1000,7 @@ import('/world.mjs').then(({createWorld})=>{
     onOpen:navigate,
     onNear:id=>{nearest=id;updateSeatPrompt()},
     onSeatKey:id=>void seatAction(id),
+    onDancer:talkToDancer,
     onTableAction:worldAction,
     onSmoke:stage=>{
       const label=$('smoke-status')
@@ -975,6 +1026,7 @@ import('/world.mjs').then(({createWorld})=>{
   world.setCabinetCredit(state.chips)
   world.setBuzz(state.buzz&&{...state.buzz,until:state.buzz.until-nowOffset})
   world.updatePeers(players)
+  updateLounge()
 }).catch(error=>{
   world=null
   console.warn('3D',error)

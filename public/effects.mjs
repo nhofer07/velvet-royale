@@ -46,7 +46,12 @@ export function reelStep(ms,lane,from,to){
 
 export const barLayout={x:-7.65,z:6.08,yaw:Math.PI}
 
-export const loungeLayout={x:0,z:6.54}
+export const loungeLayout={x:9.38,z:5.88,entrance:1.55}
+export const revueDancers=[
+  {name:'Mila',model:'amber',color:0xc65a8a},
+  {name:'Nora',model:'jade',color:0x268b86},
+  {name:'Liv',model:'rose',color:0xba8641}
+]
 export const loungeOffers={
   dance:{label:'Privater Tanz',price:250,duration:26000},
   company:{label:'Diskrete Begleitung',price:500,duration:32000}
