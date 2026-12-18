@@ -1,4 +1,4 @@
-import {drinks,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
+import {drinks,loungeOffers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
 
 export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
@@ -74,6 +74,16 @@ const settleHand = (s, stood) => {
 }
 export function gameAction(s, data, room) {
   const {action,bet,choice}=data
+  if(action==='lounge'){
+    const offer=Object.hasOwn(loungeOffers,choice)?loungeOffers[choice]:null
+    if(!offer) return 'Wähle ein Angebot der Loge.'
+    const now=Date.now()
+    if(s.lounge?.until>now) return 'Deine Loge ist bereits reserviert.'
+    if(s.chips<offer.price) return 'Für dieses Angebot reichen die Chips nicht.'
+    s.chips-=offer.price
+    s.lounge={offer:choice,started:now,until:now+offer.duration}
+    return
+  }
   if(action==='drink'){
     const now=Date.now()
     const active=s.buzz?.until>now?s.buzz:null
@@ -112,7 +122,7 @@ export function gameAction(s, data, room) {
       return 'Schließe zuerst deine aktive Runde ab.'
     const previous=active?(active.bets??[{choice:active.choice,bet:active.bet}]):[]
     if(!wagers.length || previous.length+wagers.length>16 ||
-      wagers.some(b=>!b||!denominations.includes(b.bet)||!Object.hasOwn(feltFields,b.choice)))
+      wagers.some(b=>!b||!tableDenominations.includes(b.bet)||!Object.hasOwn(feltFields,b.choice)))
       return 'Wähle ein freies Wettfeld und einen gültigen Chip.'
     const price=wagers.reduce((total,b)=>total+b.bet,0)
     if(price>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
@@ -157,5 +167,5 @@ export function gameAction(s, data, room) {
 export const visibleState = s => ({
   ...s,
   hand:s.hand && {bet:s.hand.bet,player:s.hand.player,p:blackjackValue(s.hand.player),dealer:[s.hand.dealer[0]]},
-  pending:s.pending && {round:s.pending.round,bet:s.pending.bet,choice:s.pending.choice,bets:s.pending.bets}
+  pending:s.pending && {room:s.pending.room,round:s.pending.round,bet:s.pending.bet,choice:s.pending.choice,bets:s.pending.bets}
 })

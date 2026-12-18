@@ -46,14 +46,21 @@ export function reelStep(ms,lane,from,to){
 
 export const barLayout={x:-7.65,z:6.08,yaw:Math.PI}
 
+export const loungeLayout={x:0,z:6.54}
+export const loungeOffers={
+  dance:{label:'Privater Tanz',price:250,duration:26000},
+  company:{label:'Diskrete Begleitung',price:500,duration:32000}
+}
+
 export const seats=Object.fromEntries(
   [
     ['slots',[-7.87,-6.15,-4.43],[-1.5,-1.5,-1.5]],
     ['roulette',[-1.18,0,1.18],[-2.43,-2.43,-2.43]],
     ['blackjack',[4.80,6.23,7.66],[-.81,-.63,-.81]],
-    ['bar',[-1.37,0,1.37].map(x=>barLayout.x+x),Array(3).fill(barLayout.z-1.07)]
+    ['bar',[-1.37,0,1.37].map(x=>barLayout.x+x),Array(3).fill(barLayout.z-1.07)],
+    ['lounge',[loungeLayout.x],[loungeLayout.z-1.48]]
   ].flatMap(([game,xs,zs])=>xs.map((x,index)=>[
-    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+(game==='bar'?-.83:.83)}
+    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+(game==='bar'||game==='lounge'?-.83:.83)}
   ]))
 )
 
@@ -68,7 +75,9 @@ export const barRefusal='Der Barkeeper sagt: Für dich gibt’s vorerst nichts m
 export const barServiceStopped=(buzz,time)=>Boolean(buzz?.until>time&&buzz.level>=barCutoff)
 
 export const denominations=[10,25,50,100,250]
-export const blackjackDenominations=[...denominations,500,1000,2500,5000,10000]
+export const tableDenominations=[...denominations,500,1000,2500,5000,10000]
+export const blackjackDenominations=tableDenominations
+export const rouletteBetLimit=128
 export const feltFields={
   zero:{label:'0',kind:'zero',multiplier:36},
   red:{label:'ROT',kind:'red',multiplier:2},

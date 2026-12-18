@@ -29,7 +29,41 @@ function meshGeometry(data){
   geometry.computeBoundingSphere()
   geometry.boundingSphere.radius+=.42
   shadeSkin(geometry,data)
+  if(data.dancer) softTissueMorphs(geometry,data)
   return geometry
+}
+
+function softTissueMorphs(geometry,data){
+  const pos=geometry.getAttribute('position')
+  const hip=data.joints.find(([name])=>name==='root')[2][1]
+  const chest=data.joints.find(([name])=>name==='spine01')[2][1]-.04
+  const restNormals=geometry.getAttribute('normal')
+  const directions=[
+    {y:chest,z:.142,side:.080,width:.083,height:.107,depth:.087,bulge:.20},
+    {y:hip-.015,z:-.082,side:.096,width:.106,height:.132,depth:.097,bulge:-.30}
+  ]
+  geometry.morphTargetsRelative=true
+  geometry.morphAttributes.position=[]
+  geometry.morphAttributes.normal=[]
+  for(const region of directions){
+    const offsets=new Float32Array(pos.count*3)
+    const shape=geometry.clone()
+    const deformed=shape.getAttribute('position')
+    for(let i=0;i<pos.count;i++){
+      const lateral=(Math.abs(pos.getX(i))-region.side)/region.width
+      const vertical=(pos.getY(i)-region.y)/region.height
+      const depth=(pos.getZ(i)-region.z)/region.depth
+      const mask=Math.max(0,1-lateral**2-vertical**2-depth**2)**2
+      const y=.035*mask, z=y*region.bulge
+      offsets.set([0,y,z],i*3)
+      deformed.setXYZ(i,pos.getX(i),pos.getY(i)+y,pos.getZ(i)+z)
+    }
+    shape.computeVertexNormals()
+    const normals=Float32Array.from(shape.getAttribute('normal').array,(value,i)=>value-restNormals.array[i])
+    geometry.morphAttributes.position.push(new T.BufferAttribute(offsets,3))
+    geometry.morphAttributes.normal.push(new T.BufferAttribute(normals,3))
+    shape.dispose()
+  }
 }
 
 function shadeSkin(geometry,data){
@@ -53,7 +87,7 @@ function makeHeadDecor(anchor,model,index,dancer,material,irisColor){
   const decoration=new T.Group()
   decoration.position.copy(bonePosition).negate()
   anchor.add(decoration)
-  const hairMaterial=new T.MeshStandardMaterial({color:material,roughness:.48,metalness:.015,side:T.DoubleSide})
+  const hairMaterial=new T.MeshStandardMaterial({color:material,roughness:.65,metalness:.015,side:T.DoubleSide})
   const sphere=new T.SphereGeometry(1,20,12)
   const addOval=(parent,material,x,y,z,w,h,d)=>{
     const part=new T.Mesh(sphere,material)
@@ -67,9 +101,9 @@ function makeHeadDecor(anchor,model,index,dancer,material,irisColor){
   const eyes=model.eyes.map(([x,y,z])=>{
     const eye=new T.Group()
     eye.position.set(x,y,z)
-    const offset=.015
-    addOval(eye,iris,0,0,offset,.0059,.0059,.0019)
-    addOval(eye,pupil,0,0,offset+.0016,.0026,.0026,.00085)
+    const offset=.013
+    addOval(eye,iris,0,-.0012,offset,.0056,.0056,.0019)
+    addOval(eye,pupil,0,-.0012,offset+.0016,.0024,.0024,.00085)
     decoration.add(eye)
     return eye
   })
@@ -121,27 +155,54 @@ function basisForPalm(points,side){
   return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across,long,normal)).invert()
 }
 
+function armGeometry(model){
+  const source=model.geometry
+  const geometry=source.clone()
+  const bones=new Set(model.joints.flatMap(([name],index)=>/^(upperarm|lowerarm|wrist|finger)/.test(name)?[index]:[]))
+  const {skinIndex,skinWeight,position}=source.attributes
+  const arms=new Set()
+  for(let i=0;i<position.count;i++){
+    let weight=0
+    for(let j=0;j<4;j++) if(bones.has(skinIndex.getComponent(i,j))) weight+=skinWeight.getComponent(i,j)
+    if(weight>.55&&Math.abs(position.getX(i))>.165) arms.add(i)
+  }
+  const indices=[]
+  geometry.clearGroups()
+  for(const {start,count,materialIndex} of source.groups){
+    const from=indices.length
+    for(let i=start;i<start+count;i+=3){
+      const a=source.index.getX(i), b=source.index.getX(i+1), c=source.index.getX(i+2)
+      if(arms.has(a)&&arms.has(b)&&arms.has(c)) indices.push(a,b,c)
+    }
+    if(indices.length>from) geometry.addGroup(from,indices.length-from,materialIndex)
+  }
+  geometry.setIndex(indices)
+  return geometry
+}
+
 export function prepareHumans(data){
   const catalog=Object.fromEntries(Object.entries(data).map(([id,model])=>[id,{
     ...model, geometry:meshGeometry(model), dancer:model.dancer,
     points:Object.fromEntries(model.joints.map(([name,,point])=>[name,vector(...point)]))
   }]))
 
-  return function createModel(color,variant,index,staff=false){
+  return function createModel(color,variant,index,staff=false,firstPerson=false){
     const model=catalog[variant]
     const [skin,hair,iris]=tone[index%tone.length]
-    const outfit=new T.Color(color).lerp(new T.Color(staff?0x171d24:0x353643),model.dancer?.06:staff?.64:.42)
+    const fabric=new T.Color(staff?0x111f2a:0x172239)
+    const outfit=model.dancer?new T.Color(color).lerp(new T.Color(0x353643),.06):fabric.clone().lerp(new T.Color(color),staff?.19:.24)
     const materials=[
       new T.MeshStandardMaterial({color:skin,roughness:.64,vertexColors:true}),
       new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.40:.82,metalness:model.dancer?.12:.02,side:model.dancer?T.DoubleSide:T.FrontSide}),
       new T.MeshStandardMaterial({color:0x27252d,roughness:.87}),
       new T.MeshStandardMaterial({color:0x1e1a22,roughness:.42}),
-      new T.MeshStandardMaterial({color:staff?0xe7d9c8:0xbeb1aa,roughness:.84}),
-      new T.MeshStandardMaterial({color:0xe4ded0,roughness:.42}),
+      new T.MeshStandardMaterial({color:staff?0xe0ded6:0xa9bbc5,roughness:.76}),
+      new T.MeshStandardMaterial({color:0xc9c4b8,roughness:.47}),
       new T.MeshStandardMaterial({color:0xe0b383,roughness:.40,metalness:.63,side:T.DoubleSide}),
-      new T.MeshStandardMaterial({color:hair,roughness:.52,metalness:.015,side:T.DoubleSide})
+      new T.MeshStandardMaterial({color:hair,roughness:.66,metalness:.015,side:T.DoubleSide})
     ]
-    const mesh=new T.SkinnedMesh(model.geometry,materials)
+    if(firstPerson) model.armGeometry??=armGeometry(model)
+    const mesh=new T.SkinnedMesh(firstPerson?model.armGeometry:model.geometry,materials)
     const bones=model.joints.map(([name])=>{const bone=new T.Bone();bone.name=name;return bone})
     const joints={}
     model.joints.forEach(([name,parent],indexInRig)=>{
@@ -156,7 +217,7 @@ export function prepareHumans(data){
     })
     mesh.updateMatrixWorld(true)
     mesh.bind(new T.Skeleton(bones))
-    const {eyes,dispose:disposeHead}=makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
+    const {eyes,dispose:disposeHead}=firstPerson?{eyes:[],dispose:()=>{}}:makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
     const {points}=model
     const arms=sideNames.map(side=>{
       const upper=joints['upperarm01.'+side], lower=joints['lowerarm01.'+side], wrist=joints['wrist.'+side]
@@ -188,6 +249,38 @@ export function prepareHumans(data){
   }
 }
 
+export function animateSoftTissue(human,time,enabled){
+  const morphs=human.mesh.morphTargetInfluences
+  if(!morphs||!enabled) return
+  const springs=human.softTissue??=[
+    {joint:human.joints.spine01,frequency:5.2,damping:.55,offset:0,speed:0},
+    {joint:human.joints.root,frequency:4.2,damping:.62,offset:0,speed:0}
+  ]
+  human.mesh.updateWorldMatrix(true,true)
+  const point=vector()
+  for(const [index,spring] of springs.entries()){
+    const y=spring.joint.getWorldPosition(point).y
+    const dt=time-spring.time
+    if(dt>0&&dt<.10){
+      const velocity=(y-spring.y)/dt
+      const omega=2*Math.PI*spring.frequency
+      const acceleration=Math.max(-36,Math.min(36,(velocity-spring.velocity)/dt))
+      const steps=Math.ceil(dt*120)
+      const step=dt/steps
+      for(let i=0;i<steps;i++){
+        spring.speed+=(-acceleration-2*spring.damping*omega*spring.speed-omega**2*spring.offset)*step
+        spring.offset+=spring.speed*step
+      }
+      spring.offset=Math.max(-.032,Math.min(.032,spring.offset))
+      spring.velocity=velocity
+    }else{
+      spring.offset=0;spring.speed=0;spring.velocity=0
+    }
+    spring.y=y;spring.time=time
+    morphs[index]=spring.offset/.035
+  }
+}
+
 const combined=new T.Quaternion(), inverse=new T.Quaternion()
 
 export function articulateHuman(figure){
@@ -210,7 +303,10 @@ export function articulateHuman(figure){
         if(fingers.poleCurl!==undefined){
           const curl=fingers.poleCurl*(digit===0?.60:1)*(joint===0?.86:joint===1?1.19:.64)
           bone.quaternion.setFromAxisAngle(rig.flexAxis,curl)
-        }else bone.rotation.x=(joint===0?bend:tip*.58)*(index===0?-1:1)
+        }else{
+          const curl=(joint===0?bend:tip*.82)*(digit===0?.73:1)
+          bone.quaternion.setFromAxisAngle(rig.flexAxis,curl)
+        }
       }
     })
   })

@@ -1,5 +1,5 @@
 import * as T from '/three.module.min.js'
-import {articulateHuman} from '/humans.mjs'
+import {articulateHuman,animateSoftTissue} from '/humans.mjs'
 import {clamp,mix,emotes,gestureDuration,smokePuffs} from '/effects.mjs'
 
 const between=(time,start,end)=>{
@@ -10,14 +10,8 @@ const envelope=(time,start,raised,lower,end)=>between(time,start,raised)*(1-betw
 const claps=[540,1050,1560,2070]
 const clapClose=time=>Math.max(...claps.map(beat=>envelope(time,beat-185,beat-25,beat+42,beat+195)))
 const down=new T.Vector3(0,-1,0)
-const up=new T.Vector3(0,1,0)
 const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 const angle=(x,y,z)=>new T.Euler(x,y,z)
-const style=[
-  [0xa9755f,0x382626],[0xa66b50,0x211c22],[0xe1aa8d,0x614131],
-  [0x885741,0x272126],[0xc88568,0x35262d]
-]
-
 const turnSteps=12
 const stepAngle=2*Math.PI/turnSteps
 const stepTimes=[.63,.69,.66]
@@ -30,6 +24,8 @@ const walkEase=t=>t*t*t*(10+t*(-15+6*t))
 
 const spinAfterStep=6
 const spinDuration=2.63
+const danceBreak=2.75
+const pauseDuration=spinDuration+danceBreak
 
 function settleStep(distance){
   const zone=.24
@@ -42,12 +38,12 @@ function spinClock(seconds,index,reduced){
   if(reduced) return {count:0,time:-1}
   const stepTime=stepTimes[index]
   const before=spinAfterStep*stepTime
-  const cycle=turnSteps*stepTime+spinDuration
+  const cycle=turnSteps*stepTime+pauseDuration
   // Offset the dancers so each spin can read on its own.
   const cursor=(seconds+index*3.47)%cycle
   const time=cursor-before
   if(time<0) return {count:(before-settleStep(-time))/stepTime,time:-1}
-  if(time>=spinDuration) return {count:(before+settleStep(time-spinDuration))/stepTime,time:-1}
+  if(time>=pauseDuration) return {count:(before+settleStep(time-pauseDuration))/stepTime,time:-1}
   return {count:spinAfterStep,time}
 }
 
@@ -64,6 +60,13 @@ function swingPose(time){
       .37*envelope(time,.52,.96,1.71,2.13)
     ]
   }
+}
+
+function twerkPose(time){
+  const elapsed=time-spinDuration
+  const weight=envelope(elapsed,.13,.69,2.14,2.62)
+  const phase=elapsed*Math.PI*2*2.7
+  return {weight,pulse:Math.sin(phase)*weight,sway:Math.cos(phase*.5)*weight}
 }
 
 function facing(angle,direction){
@@ -94,7 +97,7 @@ function poleStep(seconds,index,reduced){
       radius:orbitRadius+(foot===inside?-.087:.088),lift}
   })
   const reach=reduced?1:1-envelope(phase,.76,.87,.915,.995)
-  return {direction,inside,phase,angle:bodyAngle,radius,feet,reach,shift,fraction,spin:swingPose(time)}
+  return {direction,inside,phase,angle:bodyAngle,radius,feet,reach,shift,fraction,spin:swingPose(time),twerk:twerkPose(time)}
 }
 
 export function gestureAt(gesture,now){
@@ -119,23 +122,6 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
   const lighterShell=mat(0x4ca997,.53,.27)
   const emberMat=glow(0xff6327), flameOuter=glow(0xff8e26), flameInner=glow(0xffe6a3)
 
-  function hand(parent,skin,side){
-    const palm=group(parent,0,0,0)
-    oval(palm,0,.026,0,.037,.044,.017,skin)
-    const fingers=[]
-    for(let i=0;i<4;i++){
-      const length=[.049,.057,.055,.043][i]
-      const root=group(palm,(i-1.5)*.016*side,.052,0)
-      oval(root,0,length*.29,0,.0085,length*.34,.009,skin)
-      const tip=group(root,0,length*.53,0)
-      oval(tip,0,length*.21,0,.0078,length*.29,.008,skin)
-      fingers.push({root,tip})
-    }
-    const thumb=group(palm,-side*.029,.017,.007)
-    thumb.rotation.z=side*.51
-    oval(thumb,0,.017,0,.011,.029,.010,skin)
-    return {palm,fingers,thumb,side}
-  }
   function grip({fingers,thumb,side},amount,pinch=false){
     fingers.forEach(({root,tip},index)=>{
       const curl=pinch&&index<2?.34:amount
@@ -146,12 +132,12 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     thumb.rotation.z=side*(.58-amount*.34)
     thumb.rotation.x=amount*.79
   }
-  function avatar(x,z,color,other=false,staff=false,variant=null){
-    const o=group(scene,x,0,z)
-    const footShadow=shade(o,0,.06,1.12,.82)
-    const circle=tor(o,.34,.012,0,.032,0,other?mint:amber)
-    const index=Math.abs(Math.floor(color))%style.length
-    const human=makeHuman(color,variant??(other&&index%2===0?'guest':'staff'),index,staff)
+  function avatar(x,z,color,other=false,staff=false,variant=null,viewParent=null){
+    const o=group(viewParent??scene,x,0,z)
+    const footShadow=viewParent?null:shade(o,0,.06,1.12,.82)
+    const circle=viewParent?null:tor(o,.34,.012,0,.032,0,other?mint:amber)
+    const index=Math.abs(Math.floor(color))%5
+    const human=makeHuman(color,variant??(other&&index%2===0?'guest':'staff'),index,staff,Boolean(viewParent))
     const body=group(o,0,0,0), torso=group(body,0,human.hip,0)
     body.add(human.mesh)
     const head=group(torso,...human.head.toArray())
@@ -280,42 +266,38 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
   const first=group(camera,0,0,0)
   first.visible=false
   scene.add(camera)
-  const localCloth=mat(new T.Color(0xa14675).lerp(new T.Color(0x313442),.38),.02,.79)
-  const localSkin=mat(style[0][0],.02,.67)
-  const firstArms=[-1,1].map(side=>{
-    const sleeve=cyl(first,.040,.072,1,0,0,0,localCloth,15)
-    const cuff=cyl(first,.042,.043,.023,0,0,0,white,15)
-    return {side,sleeve,cuff,fingers:hand(first,localSkin,side)}
-  })
+  const firstAvatar=avatar(0,.105,0xa14675,false,false,'staff',first)
+  const firstTorso=firstAvatar.torso
+  firstAvatar.o.rotation.y=Math.PI
+  firstAvatar.o.position.y=-.29-firstAvatar.human.hip-firstAvatar.joints[0].arm.position.y
+  const viewTurn=new T.Quaternion().setFromAxisAngle(v(0,1,0),Math.PI)
+  const palmTurn=new T.Quaternion()
   const localKit=smokeKit(first)
   const localSmoke=addSmoke(first)
   const firstMouth=v(.012,-.139,-.255)
   let lastSmokeStage=-1
-  function moveFirst({side,sleeve,cuff,fingers},point,rotation,curl,pinch=false){
-    const elbow=v(side*.37,-.43,-.20)
-    const axis=point.clone().sub(elbow)
-    sleeve.scale.y=axis.length()
-    sleeve.position.copy(elbow).lerp(point,.5)
-    sleeve.quaternion.setFromUnitVectors(up,axis.normalize())
-    cuff.position.copy(point).addScaledVector(axis,-.012)
-    cuff.quaternion.copy(sleeve.quaternion)
-    fingers.palm.position.copy(point)
-    fingers.palm.rotation.copy(rotation)
-    grip(fingers,curl,pinch)
+  function moveFirst(joint,point,rotation,curl,pinch=false){
+    const target=point.sub(firstAvatar.o.position).applyQuaternion(viewTurn).sub(firstTorso.position)
+    reach(joint,target,angle(0,0,0),v(joint.side*.73,-1,-.38))
+    palmTurn.setFromEuler(rotation).premultiply(viewTurn)
+    wrist.copy(joint.arm.quaternion).multiply(joint.elbow.quaternion).invert()
+    joint.fingers.palm.quaternion.copy(palmTurn).premultiply(wrist)
+    grip(joint.fingers,curl,pinch)
   }
+  const lowerFirst=(joint,side)=>moveFirst(joint,v(side*.31,-.80,-.31),angle(-.72,0,0),.33)
   function pointAtControl(interaction){
     const {age,point,lever}=interaction
     const lift=reduce?1:envelope(age,0,170,410,660)
     localKit.cigarette.visible=localKit.lighter.visible=false
     drawSmoke(localSmoke,-1,firstMouth,-1)
-    firstArms.forEach(arm=>{
-      const active=arm.side===1
-      arm.sleeve.visible=arm.cuff.visible=arm.fingers.palm.visible=active
-      if(!active) return
+    for(const joint of firstAvatar.joints){
+      const side=-joint.side
+      if(side!==1){lowerFirst(joint,side);continue}
       const wrist=camera.worldToLocal(point.clone()).add(lever?v(.012,-.030,.028):v(.016,-.070,.042))
-      const rest=v(.36,-.45,-.33)
-      moveFirst(arm,rest.lerp(wrist,lift),lever?angle(.12,-.47,.38):angle(-.55,-.24,.23),lever?.88:.26,lever)
-    })
+      const rest=v(.36,-.60,-.33)
+      moveFirst(joint,rest.lerp(wrist,lift),lever?angle(.12,-.47,.38):angle(-.55,-.24,.23),lever?.88:.26,lever)
+    }
+    articulateHuman(firstAvatar)
   }
   function firstPerson(gesture,overhead,interaction){
     const smoking=gesture?.name==='smoke'
@@ -329,12 +311,12 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     localKit.lighter.visible=false
     drawSmoke(localSmoke,smoking?time:-1,firstMouth,-1)
     const smoke=smoking?smokePose(localKit,time,firstMouth,true):null
-    for(const arm of firstArms){
-      const {side,sleeve,cuff,fingers}=arm
+    const grips=[]
+    for(const joint of firstAvatar.joints){
+      const side=-joint.side
       const visible=(name!=='wave'||side===1)&&(!smoking||side===1||time<1810)
-      sleeve.visible=cuff.visible=fingers.palm.visible=visible
-      if(!visible) continue
-      const rest=v(side*.29,-.48,-.41)
+      if(!visible){lowerFirst(joint,side);continue}
+      const rest=v(side*.29,-.63,-.33)
       let point, rotation, curl=.21
       if(smoking){
         point=side===1?smoke.right:smoke.left
@@ -342,8 +324,8 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         curl=side===1?.83:.79
       }else if(name==='clap'){
         const close=clapClose(time)
-        point=v(side*mix(.186,.013,close),-.178,-.474)
-        rotation=angle(-.13,-side*Math.PI/2,side*.07)
+        point=v(side*mix(.192,.018,close),-.178,-.474)
+        rotation=angle(-.13,-side*Math.PI/2,side*.30)
         curl=.05
       }else if(name==='wave'){
         const wave=reduce?0:Math.sin(time*.012)*.49
@@ -358,8 +340,19 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         rotation=angle(-1.04,-side*.18,-side*.30)
         curl=.28
       }
-      moveFirst(arm,smoking?point:rest.lerp(point,lift),rotation,curl,smoking&&side===1)
+      if(smoking) grips.push({joint,point:point.clone(),rotation,curl,side})
+      moveFirst(joint,smoking?point:rest.lerp(point,lift),rotation,curl,smoking&&side===1)
     }
+    articulateHuman(firstAvatar)
+    for(const {joint,point,rotation,curl,side} of grips){
+      const bones=firstAvatar.human.arms[firstAvatar.joints.indexOf(joint)].bones
+      const contact=bones[1][1].getWorldPosition(v()).lerp(bones[side===1?2:0][1].getWorldPosition(v()),.5)
+      const prop=side===1?localKit.cigarette:localKit.lighter
+      const target=prop.localToWorld(side===1?v(-.048,0,0):v(0,-.013,.002))
+      const shift=first.worldToLocal(target).sub(first.worldToLocal(contact)).clampLength(0,.15)
+      moveFirst(joint,point.add(shift),rotation,curl,side===1)
+    }
+    if(grips.length) articulateHuman(firstAvatar)
   }
 
   function pose(figure,gesture,moving,stride,sitting){
@@ -391,8 +384,8 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         }
       }else if(name==='clap'){
         const close=clapClose(time)
-        target.lerp(v(side*mix(.205,.013,close),.282,.313),lift)
-        rotation.set(.17,-side*Math.PI/2,side*.07)
+        target.lerp(v(side*mix(.205,.018,close),.282,.313),lift)
+        rotation.set(.17,-side*Math.PI/2,side*.30)
         curl=.04
       }else if(name==='wave'&&index===1){
         const swing=reduce?0:Math.sin(time*.012)*.52
@@ -447,17 +440,17 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
 
   function dance(figure,time,pole,floorY,index,radius){
     const step=poleStep(time,index,reduce)
-    const {direction,inside,feet,phase,shift,fraction,spin}=step
-    const azimuth=step.angle+direction*spin.turn
+    const {direction,inside,feet,phase,shift,fraction,spin,twerk}=step
+    const azimuth=step.angle+direction*spin.turn+twerk.sway*.082
     const turn=Math.PI*2*phase
-    const yaw=facing(azimuth,direction)-direction*.88*spin.grasp
+    const yaw=facing(azimuth,direction)+direction*(.77*twerk.weight-.88*spin.grasp)
     const flourish=Math.sin(turn-.5)
     const sway=reduce?0:Math.sin(fraction*Math.PI*2)
-    const orbit=step.radius-.061*spin.lean+.025*spin.bodyLift
+    const orbit=step.radius-.061*spin.lean+.025*spin.bodyLift+.022*twerk.weight-.017*twerk.pulse
     figure.o.position.set(pole.x+Math.cos(azimuth)*orbit,floorY,pole.z+Math.sin(azimuth)*orbit)
     figure.o.rotation.y=yaw
-    figure.torso.rotation.set(.035+flourish*.060+.10*spin.lean-.09*spin.landing,
-      .054*flourish-.15*direction*spin.grasp,-.065*direction+shift*.023+.10*direction*spin.lean)
+    figure.torso.rotation.set(.035+flourish*.060+.10*spin.lean-.09*spin.landing+.27*twerk.weight+.055*twerk.pulse,
+      .054*flourish-.15*direction*spin.grasp,-.065*direction+shift*.023+.10*direction*spin.lean+.082*twerk.sway)
     figure.o.updateWorldMatrix(true,false)
     const ankles=feet.map((foot,side)=>{
       const tuck=between(spin.toes[side],0,.30)
@@ -466,7 +459,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
       return {swivel,tuck,position:v(pole.x+Math.cos(swivel)*reach,
         floorY+figure.human.ankle+.049*foot.lift+spin.toes[side],pole.z+Math.sin(swivel)*reach)}
     })
-    let hipHeight=-.039+(1-Math.cos(fraction*Math.PI*2))*.007+spin.bodyLift-.062*spin.landing
+    let hipHeight=-.039+(1-Math.cos(fraction*Math.PI*2))*.007+spin.bodyLift-.062*spin.landing-.093*twerk.weight+.037*twerk.pulse
     for(const [side,limb] of figure.legs.entries()){
       const target=ankles[side].position
       const hip=figure.o.localToWorld(limb.leg.position.clone())
@@ -493,13 +486,13 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     const free=figure.joints[1-inside]
     figure.torso.updateWorldMatrix(true,false)
     const gripAngle=azimuth+direction*(.28+Math.sin(turn)*.08-.13*spin.grasp)
-    const contact=mix(step.reach,1,spin.grasp)
+    const contact=mix(step.reach,1,spin.grasp)*(1-twerk.weight)
     const handHeight=floorY+mix(figure.human.height*.822+.086*flourish+.065*contact,figure.human.height*.985,spin.grasp)
     graspPole(figure,hand,pole,radius,gripAngle,direction,handHeight,contact,
-      v(hand.side*.253,.17,.156),angle(.93,hand.side*.19,hand.side*.28))
+      v(hand.side*.253,.17-.39*twerk.weight,.156+.039*twerk.weight),angle(.93+1.6*twerk.weight,hand.side*.19,hand.side*.28))
 
     const sweep=envelope(phase,.11,.31,.43,.70)
-    const freeTarget=v(free.side*(.215+.171*sweep),-.021+.345*sweep,.155+.10*flourish)
+    const freeTarget=v(free.side*(.215+.171*sweep),-.021+.345*sweep-.20*twerk.weight,.155+.10*flourish+.13*twerk.weight)
     const freePalm=angle(2.67-1.29*sweep,-free.side*(.78-.38*sweep),-free.side*.16)
     if(spin.grasp>0){
       const lowerAngle=azimuth-direction*(.30+.055*spin.lean)
@@ -510,7 +503,8 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
       reach(free,freeTarget,freePalm,v(free.side*.83,-.65,.38))
       grip(free.fingers,.46-.14*sweep)
     }
-    expression(figure,time*1000,.034+sway*.025-.13*spin.lean,direction*(.11-.22*flourish-.17*spin.lean))
+    expression(figure,time*1000,.034+sway*.025-.13*spin.lean-.22*twerk.weight,direction*(.11-.22*flourish-.17*spin.lean))
+    animateSoftTissue(figure.human,time,!reduce)
   }
   return {avatar,firstPerson,pose,expression,dance}
 }

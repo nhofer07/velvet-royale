@@ -11,7 +11,7 @@ const settling=(pc,time)=>new Promise(resolve=>{
 export function roomRealtime(self, publish, onMove, onLinks){
   const peers=new Map(), seen=new Set()
   let motionCount=0, packet=null, signature='', sentAt=0
-  const report=()=>onLinks(Array.from(peers.values()).filter(peer=>peer.channel?.readyState==='open').length)
+  const report=()=>onLinks(Array.from(peers.values()).filter(peer=>peer.channel?.readyState==='open'&&!['failed','closed','disconnected'].includes(peer.pc.connectionState)).length)
 
   function prepare(id, link) {
     const old=peers.get(id)
@@ -20,7 +20,8 @@ export function roomRealtime(self, publish, onMove, onLinks){
     const peer={id,link,pc,until:Date.now()+14000,sequence:-1}
     peers.set(id,peer)
     pc.onconnectionstatechange=()=>{
-      if(['failed','closed','disconnected'].includes(pc.connectionState)) report()
+      if(['failed','closed','disconnected'].includes(pc.connectionState)) peer.until=Date.now()+1500
+      report()
     }
     pc.ondatachannel=e=>channel(peer,e.channel)
     return peer
@@ -87,7 +88,7 @@ export function roomRealtime(self, publish, onMove, onLinks){
       for(const id of active){
         if(self>=id) continue
         const peer=peers.get(id)
-        if(!peer || peer.channel?.readyState!=='open'&&peer.until<Date.now()) void offer(id).catch(()=>{})
+        if(!peer || (peer.channel?.readyState!=='open'||['failed','closed','disconnected'].includes(peer.pc.connectionState))&&peer.until<Date.now()) void offer(id).catch(()=>{})
       }
     },
     motion(position,emote=null){
@@ -97,7 +98,7 @@ export function roomRealtime(self, publish, onMove, onLinks){
       const age=emote?time-emote.started:Infinity
       const gesture=emote&&age<gestureDuration(emote.name)?{id:emote.id,name:emote.name,age:Math.max(0,age)}:null
       const next=JSON.stringify([values,gesture?.id])
-      if(time-sentAt<37 || next===signature && time-sentAt<410) return
+      if(time-sentAt<29 || next===signature && time-sentAt<360) return
       signature=next;sentAt=time
       packet=JSON.stringify({id:++motionCount,...values,emote:gesture})
       for(const {channel:dc} of peers.values()) if(dc?.readyState==='open'&&dc.bufferedAmount<2048) dc.send(packet)

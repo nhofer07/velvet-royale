@@ -101,17 +101,17 @@ dialog{position:fixed;max-height:calc(100dvh - 28px);width:min(94vw,540px);paddi
 
 #blackjack-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:min(315px,100%);align-items:stretch}
 #blackjack-board.has-result{width:min(490px,100%);grid-template-columns:1fr minmax(0,1.8fr) 1fr}
-.blackjack-score,#blackjack-result{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;padding:5px 6px;border:1px solid #5b4860;border-radius:8px;background:#201826}
+.blackjack-score,.table-result{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;padding:5px 6px;border:1px solid #5b4860;border-radius:8px;background:#201826}
 .blackjack-score.own{border-color:#b88b55;background:#332333}
 .blackjack-score span{color:#d8c6db;font-size:11px;font-weight:750;line-height:1.15}
 .blackjack-score strong{font-size:clamp(27px,4vw,37px);font-variant-numeric:tabular-nums;line-height:1.04;color:#f6eadf}
 .blackjack-score.own strong{color:#ffdc9e}
-#blackjack-result strong{font-size:13px;line-height:1.2}
-#blackjack-payout{font-size:clamp(13px,2.4vw,20px);line-height:1.16;font-weight:850;font-variant-numeric:tabular-nums}
-#blackjack-profit{font-size:11px;line-height:1.18}
-#blackjack-profit:empty{display:none}
-#blackjack-board[data-outcome="win"] #blackjack-result{background:#173227;border-color:#629a76;color:#bcf5cf}
-#blackjack-board[data-outcome="loss"] #blackjack-result{background:#33202c;border-color:#86556a;color:#fad3dc}
+.table-result strong{font-size:13px;line-height:1.2}
+.table-payout{font-size:clamp(13px,2.4vw,20px);line-height:1.16;font-weight:850;font-variant-numeric:tabular-nums}
+.table-profit{font-size:11px;line-height:1.18}
+.table-profit:empty{display:none}
+.table-result[data-outcome="win"]{background:#173227;border-color:#629a76;color:#bcf5cf}
+.table-result[data-outcome="loss"]{background:#33202c;border-color:#86556a;color:#fad3dc}
 @media(max-width:760px){.viewport {height:auto;min-height:0;grid-template-rows:max(330px,49dvh) auto auto}}
 
 .movement .emote-launch{color:#f4d0a1;background:transparent;border:0;padding:0;white-space:nowrap;font-size:12px}
@@ -129,9 +129,24 @@ dialog{position:fixed;max-height:calc(100dvh - 28px);width:min(94vw,540px);paddi
 #smoke-status{position:absolute;z-index:3;top:15px;right:14px;padding:5px 9px;border:1px solid #76586c;border-radius:6px;background:#1f1424de;color:#f2d9bf;font-size:12px;pointer-events:none}
 @media(min-width:1021px) and (max-width:1230px){.movement .smoke-tip{display:none}}
 
-#station-actions .confirm-wager {border-color:#d7ac73;background:#ffdea6;color:#24172a;font-weight:800}
+#roulette-result{width:min(270px,100%)}
+@media (prefers-reduced-motion:no-preference){
+  .table-result[data-outcome="win"]:not([hidden]){animation:table-win .42s ease-out both}
+  @keyframes table-win{
+    from{opacity:.55;transform:translateY(4px) scale(.96);box-shadow:0 0 0 #91caaa00}
+    45%{box-shadow:0 0 16px #91caaa47}
+    to{opacity:1;transform:translateY(0) scale(1);box-shadow:0 0 0 #91caaa00}
+  }
+}
 
 .layout.hall-collapsed {grid-template-columns:minmax(0,1fr)}
 .hall-toggle[aria-expanded=false] {border-color:#735d4d}
 @media(max-width:860px){.hall-toggle span:last-child{display:none}}
 @media(max-width:400px){.top-actions .top-button{min-height:36px}.hall-toggle{padding-inline:6px}.top-actions .wallet small{display:none}}
+
+#world canvas.look-captured{cursor:none}
+
+#lounge-curtain{position:absolute;inset:0;z-index:2;display:grid;place-items:center;background:#100b15;color:#f5d6ae;pointer-events:none}
+#lounge-curtain span{font:clamp(22px,4vw,40px) var(--serif)}
+@media(prefers-reduced-motion:no-preference){#lounge-curtain:not([hidden]){animation:lounge-curtain .65s ease both}}
+@keyframes lounge-curtain{from{opacity:0}to{opacity:1}}

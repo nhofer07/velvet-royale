@@ -166,7 +166,7 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
     sole_height = rests[idx['foot.L']][1]
     coat_floor = rests[idx['root']][1]-.035
     neck_height = rests[idx['neck01']][1]
-    sleeve_end = rests[idx['wrist.L']][0]-.014
+    sleeve_end = rests[idx['wrist.L']][0]-.045
     chest = rests[idx['upperarm01.L']][1]-.12
     waist = rests[idx['root']][1]+.045
 
@@ -177,14 +177,12 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
         if y < sole_height+.008:
             return 3
         if dancer:
-            top = chest-.078 < y < chest+.078 and x < .182
-            bottom = waist-.110 < y < waist+.051 and x < .188
+            top = chest-.064 < y < chest+.044 and x < .142
+            bottom = waist-.064 < y < waist+.048 and x < .164
             return 1 if top or bottom else 0
         if y < coat_floor:
             return 2
-        if y < neck_height+.004 and x < sleeve_end:
-            if x>sleeve_end-.020 and y<neck_height-.14:
-                return 4
+        if y < neck_height-.013 and x < sleeve_end+.006:
             return 1
         return 0
 
@@ -221,7 +219,14 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
         return index
 
     for vertex in points:
-        append_vertex(vertices[vertex],vertex)
+        x, y, z = vertices[vertex]
+        if not dancer and material('body', (abs(x), y, z)) == 1:
+            # Give the tailored fabric clearance at the shoulders and waist.
+            edge = min(1, max(0, (sleeve_end+.006-abs(x))/.052),
+                    max(0, (neck_height-.013-y)/.085), max(0, (y-coat_floor)/.05))
+            x *= 1+.067*edge
+            z += (z-.019)*.13*edge
+        append_vertex((x,y,z),vertex)
 
     sample = surface_sampler(vertices,faces)
 
@@ -245,27 +250,44 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
                     groups[material].extend((a,b,a+steps,b,b+steps,a+steps))
 
     head_z = rests[idx['head']][2]
-    mesh_shell(lambda a:height-(.065+.100*((1-math.cos(a))/2)**.80+.012*math.sin(a)),
+    fringe = .057 if '-male-' in target else .074
+    mesh_shell(lambda a:height-(fringe+.100*((1-math.cos(a))/2)**.80+.021*math.sin(a)+.007*math.sin(3*a)),
         lambda _a:height-.006,head_z,.0063,7,True)
     if dancer:
-        mesh_shell(lambda a:chest-.087+.008*math.cos(a),lambda a:chest+.070+.021*math.cos(2*a),.035,.0065,1)
-        mesh_shell(lambda a:waist-.070-.024*(1-abs(math.sin(a))),lambda a:waist+.066,.018,.0065,1)
+        mesh_shell(lambda a:chest-.087+.008*math.cos(a),lambda a:chest+.070+.021*math.cos(2*a),.035,.010,1)
+        mesh_shell(lambda a:waist-.070-.024*(1-abs(math.sin(a))),lambda a:waist+.066,.018,.010,1)
 
     else:
-        start = len(pos)//3
-        columns, rows, panel_center = 13, 16, .021
-        for row in range(rows):
-            progress = row/(rows-1)
-            y = chest-.002 + (neck_height-chest-.007)*progress
-            half = .036+.34*(progress**.75)
-            for column in range(columns):
-                angle = half*(2*column/(columns-1)-1)
-                radius, original = sample(y,angle,panel_center) or sample(y-.009,angle,panel_center)
-                radius += .004
-                append_vertex((math.sin(angle)*radius,y,panel_center+math.cos(angle)*radius),original)
-                if row and column:
-                    a = start+(row-1)*columns+column-1
-                    groups[4].extend((a,a+1,a+columns,a+1,a+columns+1,a+columns))
+        panel_center = .021
+        rows, columns = 21, 17
+
+        def front_panel(low, high, edges, group, padding):
+            start = len(pos)//3
+            for row in range(rows):
+                progress = row/(rows-1)
+                y = low+(high-low)*progress
+                left, right = edges(progress)
+                for column in range(columns):
+                    angle = left+(right-left)*column/(columns-1)
+                    radius, original = sample(y,angle,panel_center) or sample(y-.009,angle,panel_center)
+                    radius *= 1.095
+                    append_vertex((math.sin(angle)*radius,y,panel_center+math.cos(angle)*radius+padding),original)
+                    if row and column:
+                        a = start+(row-1)*columns+column-1
+                        groups[group].extend((a,a+1,a+columns,a+1,a+columns+1,a+columns))
+
+        opening_low = neck_height-.195
+        opening_high = neck_height-.014
+        def opening(progress):
+            return .052+.39*progress
+        front_panel(opening_low,opening_high,lambda t:(-opening(t),opening(t)),4,.007)
+        for side in (-1,1):
+            def lapel(t):
+                inside = opening(t)-.016
+                outside = inside+.13+.29*math.sin(math.pi*t)
+                return (inside,outside) if side==1 else (-outside,-inside)
+            front_panel(opening_low,opening_high,lapel,6,.010)
+        front_panel(opening_low+.02,opening_high-.032,lambda t: (-.065-.035*t,.065+.035*t),6,.013)
 
     return {
         'joints': [[name, parent, [round(x, 5) for x in point]] for name, parent, point in zip(BONES, parents, rests)],

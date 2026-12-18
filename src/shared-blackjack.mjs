@@ -3,6 +3,7 @@ import {blackjackPayout,blackjackValue,shuffledDeck,token} from './games.mjs'
 
 const bettingMs=14000
 const turnMs=29000
+const finishBettingMs=3000
 const dealerMs=720
 
 const nextTurn=(round,previous,when)=>{
@@ -56,7 +57,7 @@ function tickBlackjack(round,now){
   return changed
 }
 const readRound=(round,version)=>round?{
-  id:round.id,version,phase:round.phase,endsAt:round.endsAt,turn:round.turn,
+  id:round.id,version,phase:round.phase,endsAt:round.phase==='betting'?Math.min(round.endsAt,round.readyAt??Infinity):round.endsAt,turn:round.turn,
   dealer:round.phase==='turn'?[round.dealer[0],null]:round.dealer,
   dealerTotal:['dealer','settled'].includes(round.phase)?blackjackValue(round.dealer):null,
   players:round.players.map(({id,seat,name,bet,cards,status,net})=>({
@@ -77,28 +78,37 @@ export async function sharedBlackjack(db,room,actor=null,action=null,input={}){
     }
     const round=JSON.parse(row.state), oldPhase=round?.phase
     let next=round
-    let changed=tickBlackjack(next,now), wager=null, error=null
+    let changed=false, wager=null, error=null
+    const solo=room.startsWith('solo:')
+    const seats=solo||!(next?.phase==='betting'||action==='bet')?[]:(await stmt("SELECT profile FROM room_seats WHERE room=? AND seat LIKE 'blackjack-%' AND at>?",
+      room,now-12000).all()).results
+    const allReady=()=>solo||seats.length>0&&seats.every(seat=>next.players.some(player=>player.id===seat.profile))
     if(next?.phase==='betting'){
-      const seats=(await stmt("SELECT profile FROM room_seats WHERE room=? AND seat LIKE 'blackjack-%' AND at>?",
-        room,now-12000).all()).results
-      if(seats.length&&seats.every(seat=>next.players.some(player=>player.id===seat.profile))){
-        beginBlackjack(next,now)
-        changed=true
+      if(!allReady()&&next.readyAt!=null){next.readyAt=null;changed=true}
+      if(allReady()&&next.readyAt==null){next.readyAt=now+finishBettingMs;changed=true}
+      if(next.readyAt!=null&&next.readyAt<=now&&next.readyAt<next.endsAt){
+        beginBlackjack(next,next.readyAt);changed=true
       }
     }
+    changed=tickBlackjack(next,now)||changed
     if(action==='bet'){
-      if(!blackjackDenominations.includes(input.bet)) error='Wähle einen gültigen Einsatz.'
-      else if(next?.phase==='settled'&&next.endsAt>now) error='Der Dealer zahlt noch aus. Gleich öffnet die nächste Runde.'
+      const chips=Array.isArray(input.bets)?input.bets:[input.bet]
+      if(!chips.length||chips.length>32||chips.some(chip=>!blackjackDenominations.includes(chip))) error='Wähle einen gültigen Einsatz.'
       else if(next&&next.phase!=='settled'&&next.phase!=='betting') error='Setzschluss. Warte auf die nächste Runde.'
-      else if(next?.phase==='betting'&&next.players.some(p=>p.id===actor.id)) error='Du hast für diese Runde bereits gesetzt.'
+      else if(input.roundId&&(input.roundId!==next?.id||next.phase!=='betting')) error='Eine neue Runde hat begonnen.'
       else{
-        const chair=await read("SELECT seat FROM room_seats WHERE room=? AND profile=? AND seat LIKE 'blackjack-%' AND at>?",room,actor.id,now-12000)
-        if(!chair) error='Setz dich zuerst an den Blackjack-Tisch.'
-        else if(next?.phase==='betting'&&next.players.some(p=>p.seat===chair.seat)) error='Dieser Platz spielt bereits in der Runde.'
+        const chair=input.chair
+        const current=next?.phase==='betting'?next.players.find(p=>p.id===actor.id):null
+        if(!chair||current&&current.seat!==chair) error='Setz dich auf deinen Blackjack-Platz.'
+        else if(!current&&next?.phase==='betting'&&next.players.some(p=>p.seat===chair)) error='Dieser Platz spielt bereits in der Runde.'
         else{
-          if(!next||next.phase==='settled') next={id:token(10),phase:'betting',endsAt:now+bettingMs,turn:null,players:[],dealer:[],shoe:shuffledDeck()}
-          wager={id:actor.id,name:actor.name,seat:chair.seat,bet:input.bet,cards:[],status:null}
-          next.players.push(wager)
+          if(!next||next.phase==='settled') next={id:token(10),phase:'betting',endsAt:now+bettingMs,readyAt:null,turn:null,players:[],dealer:[],shoe:shuffledDeck()}
+          const amount=chips.reduce((total,value)=>total+value,0)
+          const player=current??{id:actor.id,name:actor.name,seat:chair,bet:0,cards:[],status:null}
+          player.bet+=amount
+          if(!current) next.players.push(player)
+          wager={id:actor.id,seat:chair,amount,existing:Boolean(current)}
+          next.readyAt=allReady()?Math.min(next.endsAt,now+finishBettingMs):null
           changed=true
         }
       }
@@ -121,22 +131,22 @@ export async function sharedBlackjack(db,room,actor=null,action=null,input={}){
     if(!changed) return {table:readRound(next,row.version),error}
     const revision=token(12)
     const guard=wager?` AND EXISTS (
-      SELECT 1 FROM profiles p JOIN room_seats s ON p.id=s.profile
-      WHERE p.id=? AND p.room=? AND s.room=p.room AND s.seat=? AND s.at>?
+      SELECT 1 FROM profiles p WHERE p.id=? AND p.room IS ?
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM room_seats s WHERE s.profile=p.id AND s.room=p.room AND s.seat=? AND s.at>?))
         AND json_extract(p.state,'$.chips')>=?
         AND json_extract(p.state,'$.hand') IS NULL
         AND json_extract(p.state,'$.pending') IS NULL
-        AND json_extract(p.state,'$.blackjackRoom') IS NULL)`:''
-    const args=wager?[wager.id,room,wager.seat,now-12000,wager.bet]:[]
+        AND json_extract(p.state,'$.blackjackRoom') IS ?)`:''
+    const args=wager?[wager.id,actor.room,actor.room,wager.seat,now-12000,wager.amount,wager.existing?room:null]:[]
     const commands=[stmt(`UPDATE blackjack_tables SET state=?,version=version+1,mutation=? WHERE room=? AND version=?${guard}`,JSON.stringify(next),revision,room,row.version,...args)]
     const committed='EXISTS (SELECT 1 FROM blackjack_tables WHERE room=? AND mutation=?)'
     if(wager) commands.push(stmt(`UPDATE profiles SET version=version+1,state=json_set(state,
       '$.chips',json_extract(state,'$.chips')-?,'$.blackjackRoom',?)
-      WHERE id=? AND ${committed}`,wager.bet,room,wager.id,room,revision))
+      WHERE id=? AND ${committed}`,wager.amount,room,wager.id,room,revision))
     if(next.phase==='settled'&&oldPhase!=='settled'){
       for(const player of next.players){
         const result=JSON.stringify({game:'blackjack',tableRound:next.id,net:player.net,player:player.cards,dealer:next.dealer,
-          p:blackjackValue(player.cards),d:blackjackValue(next.dealer),at:now})
+          p:blackjackValue(player.cards),d:blackjackValue(next.dealer),payout:player.payout,bet:player.bet,at:now})
         commands.push(stmt(`UPDATE profiles SET version=version+1,state=json_set(state,
           '$.chips',json_extract(state,'$.chips')+?,
           '$.rounds',coalesce(json_extract(state,'$.rounds'),0)+1,
@@ -148,7 +158,6 @@ export async function sharedBlackjack(db,room,actor=null,action=null,input={}){
     }
     const [commit]=await db.batch(commands)
     if(commit.meta.changes){
-      if(wager) return sharedBlackjack(db,room)
       return {table:readRound(next,row.version+1),error}
     }
     if(wager){

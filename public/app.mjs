@@ -1,12 +1,12 @@
 import {roomRealtime} from '/realtime.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,roundMs,wheelMs,reelMs,seats,drinks,barServiceStopped,barRefusal,mod,clamp,denominations,blackjackDenominations,feltFields,cardTotal,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,loungeOffers,barServiceStopped,barRefusal,mod,clamp,denominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
 
 const $=(id)=>document.getElementById(id)
 const dialog=$('dialog'), body=$('dialog-body'), emoteMenu=$('emote-menu')
 let localEmote=null
-const names={slots:'Slots',roulette:'Roulette',blackjack:'Blackjack',bar:'Velvet Bar'}
+const names={slots:'Slots',roulette:'Roulette',blackjack:'Blackjack',bar:'Velvet Bar',lounge:'Velvet Loge'}
 const choices=denominations
-const gameChoices=game=>game==='blackjack'?blackjackDenominations:choices
+const gameChoices=game=>game==='blackjack'||game==='roulette'?tableDenominations:choices
 const num=new Intl.NumberFormat('de-AT')
 const inviteCode=new URLSearchParams(location.search).get('join')?.trim().toUpperCase() ?? ''
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -14,15 +14,18 @@ const initial={chips:1000,rounds:0,wins:0,resets:0,hand:null,pending:null,last:n
 let state=initial, profile=null, room=null, players=[], nowOffset=0, world=null
 let worldLoading=true, pendingStation=null
 let position={x:0,z:4.52,heading:Math.PI,moving:false,jump:0}
-let current=null, bet=25, color='red', busy=false, revision=0, rendered=null, audio=null
-let seat=null, nearest=null, tableRound=null, wheelView=null, slotsView=null, draft=[], recentBets=[]
+let current=null, bet=25, busy=false, revision=0, rendered=null, audio=null
+let seat=null, nearest=null, tableRound=null, wheelView=null, slotsView=null
 let blackjackTable=null, rouletteWindow=null, barLockedUI=false
+let rouletteMoves=[], rouletteSending=false
+let blackjackBets=[], blackjackSending=false, loungeDisplayed=false
 let cabinetGame=defaultCabinetGame, cabinetMode='game'
 try{
   const saved=localStorage.getItem('velvet-cabinet')
   if(Object.hasOwn(cabinetGames,saved)) cabinetGame=saved
 }catch{}
 let pollTimer=null, pollBusy=false, realtime=null, links=0
+let lastRoomPoll=-Infinity
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
 const tones={slots:0,roulette:0}
 const field=pockets.map(n=>n===0?'#287555':redNumbers.has(n)?'#a14358':'#25202b')
@@ -70,11 +73,10 @@ function sync(data){
   const old=room, oldState=state
   if('profile' in data) profile=data.profile
   if(data.state) state=data.state
-  if(state.pending?.bets) recentBets=state.pending.bets
   if('room' in data) room=data.room
   if(typeof data.serverTime==='number') nowOffset=data.serverTime+(data.transit??0)-Date.now()
-  if(old!==room){
-    players=[];tableRound=null;wheelView=null;slotsView=null
+  if(old!==room||('profile' in data&&data.profile===null)){
+    players=[];tableRound=null;wheelView=null;slotsView=null;lastRoomPoll=-Infinity
     blackjackTable=null;rouletteWindow=null;localEmote=null
     realtime?.close();realtime=null
     if(room&&profile&&typeof RTCPeerConnection==='function'){
@@ -91,12 +93,7 @@ function sync(data){
   if(data.players||old!==room) world?.updatePeers(players)
   if(data.players) realtime?.update(players,data.signals)
   if('tableRound' in data) tableRound=data.tableRound
-  if(data.rouletteWindow){
-    if(rouletteWindow&&rouletteWindow.round!==data.rouletteWindow.round&&draft.length){
-      draft=[];if(seats[seat]?.game==='roulette') world?.rouletteChips([])
-    }
-    rouletteWindow=data.rouletteWindow
-  }
+  if(data.rouletteWindow) rouletteWindow=data.rouletteWindow
   if('blackjackTable' in data) {
     const next=data.blackjackTable
     if(next?.version!==blackjackTable?.version||next?.id!==blackjackTable?.id||next?.phase==='settled'){
@@ -108,6 +105,7 @@ function sync(data){
   if(oldState.hand!==state.hand && (oldState.hand||state.hand) || oldState.last?.at!==state.last?.at && state.last?.game==='blackjack'){
     if(current==='blackjack'||seats[seat]?.game==='blackjack') updateBlackjackView()
   }
+  if(oldState.lounge?.until!==state.lounge?.until) updateLounge()
   if(oldState.buzz?.until!==state.buzz?.until) {
     world?.setBuzz(state.buzz&&{...state.buzz,until:state.buzz.until-nowOffset})
     const amount=state.buzz?Math.min(state.buzz.level/4.5,1):0
@@ -159,6 +157,7 @@ function open(page){
   document.body.classList.toggle('at-station',station&&Boolean(seat))
   if(!station) world?.releaseLook()
   if(page==='blackjack') updateBlackjackView()
+  if(page==='roulette'){clearTimeout(pollTimer);pollTimer=setTimeout(poll,0)}
   rendered=null
   paint()
   if(!dialog.open&&!(station&&world)) dialog.showModal()
@@ -281,11 +280,12 @@ function updateSeatPrompt(){
   document.body.classList.toggle('seated',Boolean(seat))
 }
 function setSeat(id){
-  if(!id){draft=[];recentBets=[];nearest=null;$('station-hud').hidden=true}
+  if(!id){nearest=null;$('station-hud').hidden=true}
   seat=id
   world?.setSeat(id)
+  updateLounge()
   world?.setChip(bet)
-  if(seats[id]?.game==='roulette') world?.rouletteChips(state.pending?.bets??[])
+  if(seats[id]?.game==='roulette') drawRouletteChips()
   if(id==='slots-2'){cabinetMode='game';updateCabinet()}
   if(seats[id]?.game==='blackjack'){
     updateBlackjackView()
@@ -298,15 +298,17 @@ async function seatAction(id){
   if(!id||busy) return
   if(seat){
     const was=seat
-    if(room){
-      await task(async()=>{await api('stand',{});setSeat(null);dismiss()})
-      if(seat===was) showToast('Der Sitzplatz konnte nicht freigegeben werden. Versuch es noch einmal.')
-    }else{setSeat(null);dismiss()}
+    setSeat(null);dismiss();world?.lockLook()
+    if(room) await task(async()=>{
+      try{await api('stand',{})}
+      catch(error){setSeat(was);open(seats[was].game);throw error}
+    },true)
     return
   }
   if(id!==nearest) return
   await task(async()=>{
     if(room) await api('sit',{seat:id})
+    if(['roulette','blackjack'].includes(seats[id].game)&&!room) await guest()
     setSeat(id)
     clearTimeout(noticeTimer)
     $('toast').textContent=''
@@ -377,9 +379,9 @@ function drawGame(){
   const hand=state.hand
   const physical=Boolean(world&&seat)
   const animating=running(game)
-  const locked=Boolean(hand||state.pending||animating)
+  const locked=game==='roulette'?!canWager():Boolean(hand||state.pending||animating)
   const chips=gameChoices(game).map(b=>`<button class="chip-choice" data-action="bet" data-focus="b${b}" value="${b}" aria-pressed="${b===bet}" ${locked||state.chips<b?'disabled':''}>${b}</button>`).join('')
-  const resultHtml=result&&!animating&&!(game==='blackjack'&&hand)&&!(game==='roulette'&&state.pending)?`<div class="result${result.net>0?' gain':''}" role="status">${resultText(result)}</div>`:''
+  const resultHtml=result&&!animating&&!(game==='blackjack'&&hand)&&!(game==='roulette'&&state.pending)?`<div class="result${result.net>0?' gain':''}" role="status">${game==='roulette'?payoutText(result):resultText(result)}</div>`:''
   const switchHint=hand && game!=='blackjack' && game!=='bar'?'<p class="rules">Deine Blackjack-Hand wartet am Blackjack-Tisch.</p>':''
   const rouletteHint=state.pending && game!=='roulette' && game!=='bar'?'<p class="rules">Dein Roulette-Einsatz wartet auf die Kugel.</p>':''
   const start=(label)=>`<button class="gold-button" data-action="play" data-focus="play" ${locked||state.chips<bet?'disabled':''}>${label}</button>`
@@ -396,9 +398,14 @@ function drawGame(){
     content=`<div class="wheel-board${physical?' table-status':''}">${physical?'':`<div class="wheel" style="--wheel-sectors:conic-gradient(${sectors})"><div class="wheel-disc"></div><span class="wheel-ball" hidden></span><b class="${wheelView?.color??result?.color??''}">${number}</b></div>`}
       <div><strong>${room?'Gemeinsame Kugel':'Einzelrunde'}${physical&&number!=='·'?esc(' · '+number):''}</strong><p id="countdown" class="rules"></p></div></div>
       ${physical?'<p class="desc">Klick auf Rot, Schwarz oder 0 auf dem Filz, um Chips zu setzen.</p>':''}
-      <div class="flex colors">${Object.entries(colorLabels).map(([v,n])=>`<button class="color-choice ${v}" data-action="color" data-focus="${v}" value="${v}" aria-pressed="${v===color}" ${locked?'disabled':''}>${n}</button>`).join('')}</div>
-      <div class="flex bet-row" aria-label="Einsatz">${chips}</div>${start(room?'Einsatz platzieren':'Kugel drehen')}
+      <div class="flex bet-row" aria-label="Chipwert">${chips}</div>
+      <div class="flex colors">${Object.entries(colorLabels).map(([v,n])=>`<button class="color-choice ${v}" data-action="roulette-bet" data-focus="${v}" value="${v}" ${locked?'disabled':''}>${n}</button>`).join('')}</div>
+      <p class="rules">${num.format(wagered(rouletteBets()))} Chips gesetzt</p>
+      <button class="second-button" data-action="roulette-undo" ${locked||!rouletteBets().length?'disabled':''}>Letzten Chip zurücknehmen</button>
       <p class="rules">Rot und Schwarz zahlen 2×, die grüne Null 36×.</p>`
+  }else if(game==='lounge'){
+    content=`<div class="drink-menu">${Object.entries(loungeOffers).map(([id,offer])=>
+      `<button class="second-button" data-action="lounge" value="${id}" ${offer.price>state.chips||loungeActive()?'disabled':''}>${offer.label} <strong>${offer.price} Chips</strong></button>`).join('')}</div>`
   }else if(game==='blackjack'){
     const dealer=hand?[...hand.dealer,null]:result?.dealer??[]
     const player=hand?.player??result?.player??[]
@@ -414,14 +421,14 @@ function drawGame(){
     ${seat?'<button class="text-button" data-action="stand-seat">Aufstehen (E)</button>':''}`)
   updateCountdown()
 }
-function groupBlackjack(){return Boolean(room&&!state.hand)}
+function sharedBlackjackMode(){return Boolean((room||seats[seat]?.game==='blackjack')&&!state.hand)}
 function updateBlackjackView(){
-  const shared=groupBlackjack()
+  const shared=sharedBlackjackMode()
   world?.showSharedBlackjack(shared?blackjackTable:null,shared,Date.now()+nowOffset)
   if(!shared) world?.showBlackjack(state.hand,state.last)
 }
 function blackjackDisplay(){
-  if(!groupBlackjack()){
+  if(!sharedBlackjackMode()){
     if(state.hand) return {total:state.hand.p,dealer:cardTotal(state.hand.dealer),status:'Du bist dran · Ziehen oder Halten'}
     const last=state.last
     if(last?.game==='blackjack'&&!last.tableRound)
@@ -429,52 +436,63 @@ function blackjackDisplay(){
     return {status:`Chip ${bet} · Klicke auf Geben.`}
   }
   const table=blackjackTable
-  if(!table) return {status:`Chip ${bet} · Klicke auf Setzen, um die Runde zu öffnen.`}
+  if(!table) return {status:`Chip ${num.format(bet)} · Klicke auf deinen Einsatzkreis.`}
   const own=table.players.find(p=>p.id===profile?.id)
   const turn=table.players.find(p=>p.id===table.turn)
   const display={total:own?.total,dealer:table.dealerTotal??(table.dealer?.length?cardTotal(table.dealer):null)}
   if(table.phase==='betting')
-    return {...display,status:own?`${own.bet} Chips gesetzt · ${table.players.length} in der Runde`:`Chip ${bet} · Klicke auf Setzen.`}
+    return {...display,status:own?`${num.format(own.bet)} Chips gesetzt · Weitere Chips auf deinen Einsatzkreis`:`Chip ${num.format(bet)} · Klicke auf deinen Einsatzkreis.`}
   if(table.phase==='turn')
     return {...display,status:turn?.id===profile?.id?'Du bist dran · Ziehen oder Halten':`${turn?.name??'Mitspieler'} ist dran.`}
   if(table.phase==='dealer') return {...display,status:'Der Dealer spielt seine Hand.'}
-  return {...display,result:own,status:own?'Klicke auf Setzen für die nächste Runde.':'Runde beendet · Klicke auf Setzen.'}
+  return {...display,result:own,status:'Nächste Runde · Chip auf deinen Einsatzkreis legen.'}
+}
+function paintTableResult(id,outcome,natural=false){
+  const card=$(id+'-result')
+  if(!outcome){card.hidden=true;return}
+  const won=outcome.net>0
+  const amount=outcome.payout??(outcome.bet!=null?outcome.bet+outcome.net:won?outcome.net*(natural?5/3:2):null)
+  card.dataset.outcome=won?'win':outcome.net<0?'loss':'push'
+  const labels={
+    outcome:won?(natural?'Blackjack!':'Gewonnen'):outcome.net<0?'Verloren':id==='blackjack'?'Gleichstand':'Einsatz zurück',
+    payout:won||outcome.net===0&&amount!=null?`${num.format(amount)} Chips ausgezahlt`:outcome.net<0?`−${num.format(-outcome.net)} Chips`:'Einsatz zurück',
+    profit:won?`+${num.format(outcome.net)} Chips Gewinn`:''
+  }
+  for(const [name,value] of Object.entries(labels)){
+    const el=$(id+'-'+name)
+    if(el.textContent!==value) el.textContent=value
+  }
+  card.hidden=false
 }
 function paintBlackjackScore(display){
-  const board=$('blackjack-board'), result=$('blackjack-result')
+  const board=$('blackjack-board')
   const own=display?.total, dealer=display?.dealer, outcome=display?.result
   board.hidden=!Number.isFinite(own)&&!Number.isFinite(dealer)&&!outcome
-  if(board.hidden) return
-  const won=outcome?.net>0
-  const natural=won&&own===21&&(outcome.cards??outcome.player)?.length===2
-  const amount=outcome?.payout??(outcome?.bet!=null?outcome.bet+outcome.net:won?outcome.net*(natural?5/3:2):null)
-  const text=(id,value)=>{const el=$(id);if(el.textContent!==value) el.textContent=value}
-  text('blackjack-player',Number.isFinite(own)?String(own):'–')
-  text('blackjack-dealer',Number.isFinite(dealer)?String(dealer):'–')
-  result.hidden=!outcome
   board.classList.toggle('has-result',Boolean(outcome))
-  if(!outcome) return
-  board.dataset.outcome=won?'win':outcome.net<0?'loss':'push'
-  text('blackjack-outcome',won?(natural?'Blackjack!':'Gewonnen'):outcome.net<0?'Verloren':'Gleichstand')
-  text('blackjack-payout',won||outcome.net===0&&amount!=null?`${num.format(amount)} Chips ausgezahlt`:outcome.net<0?`−${num.format(-outcome.net)} Chips`:'Einsatz zurück')
-  text('blackjack-profit',won?`+${num.format(outcome.net)} Chips Gewinn`:'')
+  if(!board.hidden){
+    for(const [id,value] of [['blackjack-player',own],['blackjack-dealer',dealer]]){
+      const label=Number.isFinite(value)?String(value):'–'
+      if($(id).textContent!==label) $(id).textContent=label
+    }
+  }
+  paintTableResult('blackjack',outcome,own===21&&(outcome?.cards??outcome?.player)?.length===2)
 }
 function roulettePhase(){
   const time=Date.now()+nowOffset
-  if(!rouletteWindow) return {locked:false,left:0}
+  if(!rouletteWindow) return {locked:true,left:0}
   const {closes,opens}=rouletteWindow
-  const locked=opens!=null&&time<opens
+  const locked=opens!=null||time>=closes
   const deadline=opens??closes
   return {locked,left:Math.max(0,Math.ceil((deadline-time)/1000))}
 }
 function updateStationTimer(){
   const timer=$('station-timer')
   let left=null, label='', closed=false
-  if(current==='roulette'&&room&&seat&&rouletteWindow){
+  if(current==='roulette'&&seat&&rouletteWindow){
     const phase=roulettePhase()
     left=phase.left;closed=phase.locked
-    label=closed?'Kugel läuft':'Setzzeit'
-  }else if(current==='blackjack'&&seat&&groupBlackjack()&&blackjackTable){
+    label=closed?phase.left?'Kugel läuft':'Setzschluss':'Setzzeit'
+  }else if(current==='blackjack'&&seat&&sharedBlackjackMode()&&blackjackTable){
     const {phase,endsAt}=blackjackTable
     if(phase==='betting'||phase==='turn'){
       left=Math.max(0,Math.ceil((endsAt-Date.now()-nowOffset)/1000))
@@ -490,12 +508,21 @@ function updateStationTimer(){
   }
 }
 function wagered(entries){return entries.reduce((sum,w)=>sum+w.bet,0)}
+function loungeActive(){
+  return Boolean(state.lounge?.until>Date.now()+nowOffset)
+}
+function updateLounge(){
+  const present=seats[seat]?.game==='lounge'&&loungeActive()
+  world?.setLounge(present?state.lounge:null,nowOffset)
+  if(!present) $('lounge-curtain').hidden=true
+}
 function physicalHUD(){
   const game=current
   const result=state.last?.game===game?state.last:null
   const busyRoll=running(game)
   const blackjack=game==='blackjack'?blackjackDisplay():null
   paintBlackjackScore(blackjack)
+  paintTableResult('roulette',game==='roulette'?rouletteOutcome():null)
   const hud=$('station-hud'), speaker=$('station-speaker'), status=$('station-text'), actions=$('station-actions')
   hud.hidden=false
   speaker.textContent=game==='bar'?'Barkeeper':game==='slots'?slotTitle():names[game]
@@ -505,6 +532,12 @@ function physicalHUD(){
     barLockedUI=barServiceStopped(state.buzz,Date.now()+nowOffset)
     text=barLockedUI?barRefusal:'Was darf’s sein?'
     buttons=Object.entries(drinks).map(([id,d])=>`<button data-station="drink" value="${id}" ${d.price>state.chips||barServiceStopped(state.buzz,Date.now()+nowOffset)?'disabled':''}>${d.name} <strong>${d.price}</strong></button>`).join('')
+  }
+  if(game==='lounge'){
+    loungeDisplayed=loungeActive()
+    text=loungeDisplayed?'Deine Loge ist reserviert.':'Guten Abend. Möchtest du einen privaten Tanz oder diskrete Begleitung?'
+    buttons=Object.entries(loungeOffers).map(([id,offer])=>
+      `<button data-station="lounge" value="${id}" ${loungeDisplayed||offer.price>state.chips?'disabled':''}>${offer.label} <strong>${offer.price} Chips</strong></button>`).join('')
   }
   if(game==='slots'){
     if(seat==='slots-2'){
@@ -522,18 +555,17 @@ function physicalHUD(){
       buttons=choices.map(b=>`<button data-station="bet" value="${b}" aria-pressed="${bet===b}" ${busyRoll||state.chips<b?'disabled':''}> ${b}</button>`).join('')
     }
   }
-  if(blackjack) text=blackjack.status
+  if(blackjack){
+    text=blackjack.status
+    if(state.chips<10&&!state.hand&&!state.pending&&!state.blackjackRoom) buttons='<button data-station="reset">Neustart mit 1.000 Chips</button>'
+  }
   if(game==='roulette'){
-    const confirmed=room?state.pending?.bets??[]:[]
-    const amount=wagered(confirmed.length?confirmed:draft)
-    const spinning=busyRoll||room&&roulettePhase().locked
-    const outcomes=!spinning&&wheelView&&result&&(!room||result.room===room&&result.tableRound===tableRound)
-    const resultLine=!spinning&&wheelView?`Zahl ${wheelView.number}${outcomes?' · '+payoutText(result):''}`:''
-    text=spinning?'Die Kugel rollt …':confirmed.length?`${amount} Chips bestätigt · Warten auf die anderen Plätze`:
-      amount?`${amount} Chips auf dem Filz · ${room?'Einsatz bestätigen':'Klicke auf das Rad'}`:resultLine||`Chip ${bet} · Klicke auf ein beschriftetes Feld`
-    const disabled=draft.length&&!spinning&&!confirmed.length?'':' disabled'
-    buttons=`<button data-station="undo"${disabled}>Letzten Chip zurücknehmen</button>`
-    if(room) buttons+=`<button class="confirm-wager" data-station="confirm"${disabled}>Fertig setzen</button>`
+    const amount=wagered(rouletteBets())
+    const resultLine=!busyRoll&&wheelView?`Zahl ${wheelView.number}`:''
+    text=busyRoll?'Die Kugel rollt …':amount?`${num.format(amount)} Chips auf dem Filz`:
+      resultLine||`Chip ${num.format(bet)} · Klicke auf ein beschriftetes Feld`
+    buttons=`<button data-station="undo"${amount&&canWager()?'':' disabled'}>Letzten Chip zurücknehmen</button>`
+    if(state.chips<10&&!state.pending&&!amount) buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
   }
   if((game==='bar'||game==='slots')&&state.chips<10&&!state.hand&&!state.pending&&!state.freeVault?.remaining)
     buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
@@ -548,13 +580,13 @@ $('station-actions').addEventListener('click',e=>{
   if(!button) return
   const action=button.dataset.station
   if(action==='drink') play('bar','drink',button.value)
+  else if(action==='lounge') play('lounge','lounge',button.value)
   else if(action==='bet') selectChip(+button.value)
-  else if(action==='undo'){draft.pop();world?.rouletteChips(draft);paint()}
-  else if(action==='confirm') confirmRouletteDraft()
+  else if(action==='undo') queueRoulette(null)
   else if(action==='reset') play(current,'reset')
 })
 function selectChip(value){
-  if(!gameChoices(current).includes(value)||value>state.chips) return
+  if(!gameChoices(current).includes(value)||value>(current==='roulette'?rouletteBalance():state.chips)) return
   bet=value;world?.setChip(value);err='';info=''
   paint()
 }
@@ -603,15 +635,17 @@ function paint(){
 function updateCountdown(){
   const target=$('countdown')
   if(!target) return
-  const tick=Date.now()+nowOffset
-  if(!room&&!state.pending){target.textContent=running('roulette')?'Die Kugel rollt …':'37 Felder · 0 bis 36';return}
-  const remaining=state.pending?(state.pending.round+1)*roundMs-tick:roundMs-tick%roundMs
-  const seconds=Math.max(0,Math.ceil(remaining/1000))
-  const label=running('roulette')?'Die Kugel rollt …':state.pending?(seconds?`Einsatz gesetzt · ${seconds} s`:'Die Kugel startet …'):`Setzzeit · noch ${seconds} s`
+  const phase=roulettePhase()
+  const label=running('roulette')?'Die Kugel rollt …':!rouletteWindow?'Tisch wird geöffnet …':phase.locked?'Setzschluss':`Setzzeit · noch ${phase.left} s`
   if(target.textContent!==label) target.textContent=label
 }
 function animate(){
   const time=now()
+  if(seats[seat]?.game==='lounge'){
+    if(loungeDisplayed!==loungeActive()){updateLounge();if(current==='lounge') paint()}
+    const age=Date.now()+nowOffset-(state.lounge?.started??0)
+    $('lounge-curtain').hidden=!(loungeActive()&&state.lounge.offer==='company'&&age>12000)
+  }
   if(current==='bar'&&barLockedUI!==barServiceStopped(state.buzz,Date.now()+nowOffset)) paint()
   if((current==='roulette'||current==='blackjack')&&seat) updateStationTimer()
   if(slotsView){
@@ -645,10 +679,10 @@ function animate(){
     if(elapsed>=wheelMs&&tones.roulette!==wheelView.started){
       tones.roulette=wheelView.started
       if(!state.pending&&seats[seat]?.game==='roulette'){
-        recentBets=[];world?.rouletteChips([])
+        drawRouletteChips()
       }
       if(current==='roulette'){
-        tone(state.last?.game==='roulette'&&state.last.net>0)
+        if(rouletteOutcome()) tone(rouletteOutcome().net>0)
         paint()
       }
     }
@@ -676,7 +710,7 @@ async function task(fn,toast=false){
     else setMessage(error.message||'Die Aktion konnte nicht abgeschlossen werden.',true)
   }finally{busy=false}
 }
-function play(game,action='play',choice=color,extra={}){
+function play(game,action='play',choice){
   if(busy) return
   if(action==='drink'&&barServiceStopped(state.buzz,Date.now()+nowOffset)){showToast(barRefusal);return}
   if(action==='play'){
@@ -690,17 +724,11 @@ function play(game,action='play',choice=color,extra={}){
     await guest()
     const oldReels=state.last?.game==='slots'&&!state.last.variant?state.last.reels:['♛','7','◇']
     const packet=await api('game',{action:action==='play'?game:action,bet,choice,
-      variant:game==='slots'&&seat==='slots-2'?cabinetGame:undefined,...extra})
+      variant:game==='slots'&&seat==='slots-2'?cabinetGame:undefined})
     if(game==='slots'&&action==='play'){
       const reels=packet.state.last.reels
       slotsView={from:oldReels.map(v=>symbols.indexOf(v)),result:reels.map(v=>symbols.indexOf(v)),started:now()-(reduce?reelMs:0)}
       world?.spinSlots(packet.state.last)
-    }
-    if(game==='roulette'&&action==='play'){
-      recentBets=packet.state.pending?.bets??extra.bets??[{choice,bet}]
-      if(seats[seat]?.game==='roulette') world?.rouletteChips(recentBets)
-      draft=[]
-      if(!room&&!packet.state.pending) startWheel(packet.state.last.number,packet.state.last.color)
     }
     if(game==='blackjack'&&action==='play'&&seat) world?.blackjackChip(bet)
     if(action==='drink') world?.serveDrink()
@@ -715,17 +743,87 @@ function play(game,action='play',choice=color,extra={}){
   })
 }
 function moveBlackjack(action){
+  if(action==='bet'){
+    if(busy&&!blackjackSending||blackjackTable&&!['betting','settled'].includes(blackjackTable.phase)) return
+    const total=blackjackBets.reduce((sum,value)=>sum+value,0)
+    if(bet>state.chips-total){showToast('Für diesen Einsatz reichen die Chips nicht.');return}
+    blackjackBets.push(bet)
+    if(blackjackSending) return
+    blackjackSending=true
+    void task(async()=>{
+      while(blackjackBets.length){
+        const bets=blackjackBets.slice(0,32)
+        const packet=await api('blackjack-table',{action:'bet',bets,chair:seat,
+          roundId:blackjackTable?.phase==='betting'?blackjackTable.id:undefined})
+        blackjackBets.splice(0,bets.length)
+        sync(packet);paint()
+        if(packet.error){showToast(packet.error);break}
+      }
+    },true).finally(()=>{blackjackBets=[];blackjackSending=false})
+    return
+  }
   if(busy) return
-  const move=action==='deal'?'bet':action==='stand'?'hold':action==='shoe'?(blackjackTable?.turn===profile?.id?'hit':'bet'):'hit'
+  const move=action==='stand'?'hold':'hit'
   void task(async()=>{
-    const result=await api('blackjack-table',{action:move,bet,roundId:blackjackTable?.id,version:blackjackTable?.version})
+    const result=await api('blackjack-table',{action:move,chair:seat,roundId:blackjackTable?.id,version:blackjackTable?.version})
     sync(result);paint()
     if(result.error) showToast(result.error)
   },true)
 }
-function confirmRouletteDraft(){
-  if(!draft.length||state.pending||running('roulette')||room&&roulettePhase().locked) return
-  play('roulette','play',draft[0].choice,{bets:draft,rouletteRound:rouletteWindow?.round,tableRound})
+function currentRouletteBets(){
+  const pending=state.pending
+  const key=room??'solo:'+profile?.id
+  return pending?.room===key ? pending.bets??[{choice:pending.choice,bet:pending.bet}]:[]
+}
+function rouletteBets(){
+  const bets=[...currentRouletteBets()]
+  for(const move of rouletteMoves){
+    if(move===null) bets.pop()
+    else bets.push(move)
+  }
+  return bets
+}
+function rouletteBalance(){return state.chips+wagered(currentRouletteBets())-wagered(rouletteBets())}
+function canWager(){
+  return !roulettePhase().locked&&!running('roulette')&&!state.hand&&
+    (!state.pending||currentRouletteBets().length>0)&&(!busy||rouletteSending)
+}
+function rouletteOutcome(){
+  const last=state.last
+  return !running('roulette')&&wheelView&&last?.game==='roulette'&&
+    last.room===(room??'solo:'+profile?.id)&&last.tableRound===tableRound?last:null
+}
+function drawRouletteChips(){
+  if(seats[seat]?.game==='roulette') world?.rouletteChips(rouletteBets())
+}
+function queueRoulette(move){
+  if(!canWager()){
+    if(roulettePhase().locked) showToast(rouletteWindow?'Setzschluss. Warte auf die nächste Setzphase.':'Der Tisch wird geöffnet …')
+    return
+  }
+  const bets=rouletteBets()
+  if(move===null&&!bets.length) return
+  if(move&&(move.bet>rouletteBalance()||bets.length>=rouletteBetLimit)){
+    showToast('Dieser Einsatz ist nicht verfügbar.');return
+  }
+  // Keep table clicks responsive while sending each batch in order.
+  const round=rouletteWindow.round
+  rouletteMoves.push(move)
+  drawRouletteChips();paint()
+  if(rouletteSending) return
+  rouletteSending=true
+  void task(async()=>{
+    while(rouletteMoves.length){
+      const moves=rouletteMoves.slice(0,32)
+      const packet=await api('roulette',{action:'wager',moves,rouletteRound:round,tableRound})
+      rouletteMoves.splice(0,moves.length)
+      sync(packet);drawRouletteChips();paint()
+    }
+  },true).finally(()=>{
+    rouletteMoves=[];rouletteSending=false
+    drawRouletteChips();paint()
+    clearTimeout(pollTimer);pollTimer=setTimeout(poll,0)
+  })
 }
 function worldAction(game,action){
   if(seats[seat]?.game!==game) return
@@ -736,20 +834,11 @@ function worldAction(game,action){
     else play(game)
   }
   else if(game==='roulette'){
-    if(action==='spin'){
-      if(draft.length) confirmRouletteDraft()
-      else showToast('Setze zuerst einen Chip auf den Filz.')
-      return
-    }
-    if(!Object.hasOwn(feltFields,action)||state.hand||busy||running(game)) return
-    if(room&&(roulettePhase().locked||state.pending)){showToast(state.pending?'Dein Einsatz ist bereits bestätigt.':'Setzschluss. Warte auf die nächste Setzphase.');return}
-    if(draft.length<16 && wagered(draft)+bet<=state.chips){
-      err='';info='';draft.push({choice:action,bet});world?.rouletteChips(draft);paint()
-    }else showToast('Dieser Einsatz ist nicht verfügbar.')
+    if(Object.hasOwn(feltFields,action)) queueRoulette({choice:action,bet})
   }
   else if(game==='blackjack'){
-    if(groupBlackjack()) moveBlackjack(action)
-    else play(game,action==='shoe'?(state.hand?'hit':'play'):action==='deal'?'play':action)
+    if(sharedBlackjackMode()) moveBlackjack(action)
+    else if(action!=='bet') play(game,action)
   }
   else if(game==='bar') play(game,'drink',action)
 }
@@ -776,11 +865,13 @@ body.addEventListener('click',event=>{
   if(!button) return
   const action=button.dataset.action
   if(action==='close'){dismiss();return}
-  if(action==='bet'){bet=+button.value;paint();return}
-  if(action==='color'){color=button.value;paint();return}
+  if(action==='bet'){selectChip(+button.value);return}
+  if(action==='roulette-bet'){queueRoulette({choice:button.value,bet});return}
+  if(action==='roulette-undo'){queueRoulette(null);return}
   if(action==='profile-mode'){profileMode=button.value;err='';info='';paint();return}
   if(action==='blackjack'||action==='roulette'){navigate(action);return}
   if(action==='stand-seat'){void seatAction(seat);return}
+  if(action==='lounge'){play('lounge','lounge',button.value);return}
   if(action==='drink'){play('bar','drink',button.value);return}
   if(['play','hit','stand','reset'].includes(action)){play(current,action);return}
   void task(async()=>{
@@ -799,23 +890,37 @@ body.addEventListener('click',event=>{
     if(action==='leave'){sync(await api('leave',{}));paint();return}
   })
 })
+function roomPollInterval(){
+  if(document.hidden) return 1800
+  if(['blackjack','roulette'].includes(seats[seat]?.game)) return 240
+  return players.length&&links>=players.length?590:280
+}
+const roomNeedsRelay=()=>Boolean(room&&players.length>links&&!document.hidden)
 async function poll(){
   if(pollBusy) return
   pollBusy=true
   const started=now(), epoch=revision, sentSeat=seat
   try{
-    if(profile&&!busy&&(room||state.pending)){
-      const packet=await (room?api('presence',{...position,seat,tableRound,emote:currentEmote(),rtc:Boolean(realtime),blackjack:seats[seat]?.game==='blackjack'}):api('me'))
+    const atRoulette=seats[seat]?.game==='roulette'||!world&&current==='roulette'
+    const atBlackjack=seats[seat]?.game==='blackjack'
+    if(!busy&&(room||state.pending||state.blackjackRoom||atRoulette||atBlackjack)){
+      if(!profile&&atRoulette) await guest()
+      if(!profile||epoch!==revision||busy) return
+      const motionOnly=roomNeedsRelay()&&started-lastRoomPoll<roomPollInterval()-45
+      const packet=await (room?api('presence',{...position,seat,tableRound,emote:currentEmote(),rtc:Boolean(realtime),blackjack:atBlackjack,motionOnly})
+        :atRoulette?api('roulette',{action:'view',tableRound}):atBlackjack?api('blackjack-table',{action:'view'}):api('me'))
       if(epoch===revision && !busy){
-        const previousWheel=wheelView, previousBlackjack=blackjackTable
+        if(motionOnly){world?.relayPeers(packet.motion??[]);return}
+        if(room) lastRoomPoll=started
+        const previousWheel=wheelView, previousBlackjack=blackjackTable, previousWindow=rouletteWindow
         sync(packet)
         if(sentSeat && room && packet.yourSeat!==sentSeat){
           setSeat(null);if(current&&Object.hasOwn(names,current)) dismiss()
           showToast('Dein Platz ist wieder frei.')
         }
         if(current==='room'&&room) drawPeople()
-        if(seats[seat]?.game==='roulette'&&state.pending?.bets) world?.rouletteChips(state.pending.bets)
-        if(Object.hasOwn(names,current)&&(rendered!==JSON.stringify(state)||previousWheel!==wheelView||previousBlackjack!==blackjackTable)) paint()
+        drawRouletteChips()
+        if(Object.hasOwn(names,current)&&(rendered!==JSON.stringify(state)||previousWheel!==wheelView||previousBlackjack!==blackjackTable||previousWindow?.round!==rouletteWindow?.round||previousWindow?.opens!==rouletteWindow?.opens||previousWindow?.closes!==rouletteWindow?.closes)) paint()
       }
     }
   }catch{}
@@ -824,8 +929,8 @@ async function poll(){
     updateCountdown()
     clearTimeout(pollTimer)
     const tableActive=['blackjack','roulette'].includes(seats[seat]?.game)
-    const interval=room?(document.hidden?1800:tableActive?240:links&&links>=players.length?590:280):state.pending?900:1800
-    pollTimer=setTimeout(poll,Math.max(90,interval-(now()-started)))
+    const interval=room?(roomNeedsRelay()?85:roomPollInterval()):tableActive||current==='roulette'?250:state.pending||state.blackjackRoom?900:1800
+    pollTimer=setTimeout(poll,Math.max(22,interval-(now()-started)))
   }
 }
 async function boot(){
@@ -858,8 +963,8 @@ import('/world.mjs').then(({createWorld})=>{
       control.setAttribute('aria-pressed',String(top))
       document.body.classList.toggle('table-overhead',top)
     },
-    onLook:(locked,sitting)=>{
-      $('look-hint').textContent=sitting?'Klick · Bedienen / Ziehen · Umschauen':locked?'Esc · Maus freigeben':'Maus bewegen · Klick fängt den Zeiger'
+    onLook:(locked,sitting,captured=false)=>{
+      $('look-hint').textContent=sitting?'Klick · Bedienen / Ziehen · Umschauen':locked||captured?'Esc · Maus freigeben':'Maus bewegen · Klick fängt den Zeiger'
     },
     onPosition:(x,z,heading,moving,jump)=>{
       position.x=x;position.z=z;position.heading=heading;position.moving=moving;position.jump=jump

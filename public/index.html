@@ -26,6 +26,7 @@
       <div class="scene-vignette"></div><div id="buzz-effect" hidden></div><div id="crosshair" aria-hidden="true"></div>
       <div class="scene-heading"><div class="eyebrow"><span class="live-dot"></span><span id="floor-status">CASINO GEÖFFNET</span></div><h1>Die Royale <i>Spielhalle.</i></h1></div>
       <div id="labels"></div>
+      <div id="lounge-curtain" role="status" hidden><span>Deine Loge ist reserviert</span></div>
       <div id="smoke-status" role="status" hidden></div>
       <div id="scene-error" class="scene-error" hidden>Die 3D-Ansicht konnte nicht starten. Die Spiele sind über die Spielauswahl erreichbar.</div>
     </div>
@@ -33,10 +34,13 @@
       <div class="station-heading"><div id="station-speaker"></div><div id="station-timer" role="timer" hidden></div></div>
       <div id="blackjack-board" aria-label="Blackjack-Handwerte" role="group" hidden>
         <div class="blackjack-score own"><span>Deine Hand</span><strong id="blackjack-player"></strong></div>
-        <div id="blackjack-result" role="status" hidden>
-          <strong id="blackjack-outcome"></strong><span id="blackjack-payout"></span><small id="blackjack-profit"></small>
+        <div id="blackjack-result" class="table-result" role="status" hidden>
+          <strong id="blackjack-outcome"></strong><span id="blackjack-payout" class="table-payout"></span><small id="blackjack-profit" class="table-profit"></small>
         </div>
         <div class="blackjack-score"><span>Dealer</span><strong id="blackjack-dealer"></strong></div>
+      </div>
+      <div id="roulette-result" class="table-result" role="status" hidden>
+        <strong id="roulette-outcome"></strong><span id="roulette-payout" class="table-payout"></span><small id="roulette-profit" class="table-profit"></small>
       </div>
       <div id="station-text" role="status"></div>
       <div id="station-actions"></div>
@@ -59,6 +63,7 @@
       <button class="station roulette" data-open="roulette"><span class="station-icon">◉</span><span><strong>Roulette</strong><small>Europäisches Roulette</small></span><i>›</i></button>
       <button class="station blackjack" data-open="blackjack"><span class="station-icon">♠</span><span><strong>Blackjack</strong><small>Gegen den Dealer</small></span><i>›</i></button>
       <button class="station bar" data-open="bar"><span class="station-icon">◒</span><span><strong>Velvet Bar</strong><small>Getränke gegen Chips</small></span><i>›</i></button>
+      <button class="station bar" data-open="lounge"><span class="station-icon">✦</span><span><strong>Velvet Loge</strong><small>Private Auftritte</small></span><i>›</i></button>
     </div>
     <button class="group-tile" id="group-tile"><span class="group-icon">♣</span><span><strong id="group-title">Zusammen spielen</strong><small id="group-caption">Gruppe per Code beitreten</small></span><i>›</i></button>
     <div class="side-footer"><span>Virtuelle Chips</span><button id="sound" aria-pressed="false">Ton aus</button></div>

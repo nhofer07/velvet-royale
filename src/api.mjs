@@ -1,5 +1,5 @@
 import {sharedBlackjack} from './shared-blackjack.mjs'
-import {wheelMs,gestureDuration,validEmote,denominations,feltFields} from '../public/effects.mjs'
+import {wheelMs,gestureDuration,validEmote,tableDenominations,rouletteBetLimit,feltFields} from '../public/effects.mjs'
 import {newState,token,invite,collect,gameAction,visibleState,roundMs,wheel,reds} from './games.mjs'
 
 const week=7*24*3600
@@ -19,7 +19,7 @@ const equal=(a,b)=>{
   return difference===0
 }
 const loginLimit=new Map()
-const validSeat=seat=>typeof seat==='string' && /^(slots|roulette|blackjack|bar)-[0-2]$/.test(seat)
+const validSeat=seat=>typeof seat==='string' && /^(?:(slots|roulette|blackjack|bar)-[0-2]|lounge-0)$/.test(seat)
 const seatLifetime=12000
 export async function api(req,db,hosted=false) {
   const url=new URL(req.url)
@@ -105,16 +105,10 @@ export async function api(req,db,hosted=false) {
       await run(`UPDATE roulette_tables SET last_round=round,last_spin_at=spin_at,round=round+1,closes=?,spin_at=NULL
         WHERE room=? AND round=? AND spin_at=?`,now+roundMs,code,current.round,current.spin_at)
     }else{
-      // The update sees a consistent set of confirmed wagers and occupied chairs.
-      const pot=`EXISTS (SELECT 1 FROM profiles p WHERE json_extract(p.state,'$.pending.room')=?
-        AND json_extract(p.state,'$.pending.round')=?)`
-      await run(`UPDATE roulette_tables SET spin_at=CASE WHEN closes<=? THEN closes ELSE ? END
-        WHERE room=? AND round=? AND spin_at IS NULL AND ${pot} AND
-        (closes<=? OR NOT EXISTS (
-          SELECT 1 FROM room_seats s JOIN profiles p ON p.id=s.profile
-          WHERE s.room=? AND s.seat LIKE 'roulette-%' AND s.at>? AND
-          (json_extract(p.state,'$.pending.room') IS NOT ? OR json_extract(p.state,'$.pending.round') IS NOT ?)
-        ))`,now,now,code,current.round,code,current.round,now,code,now-seatLifetime,code,current.round)
+      await run(`UPDATE roulette_tables SET spin_at=closes
+        WHERE room=? AND round=? AND spin_at IS NULL AND closes<=?
+        AND EXISTS (SELECT 1 FROM profiles p WHERE json_extract(p.state,'$.pending.room')=?
+          AND json_extract(p.state,'$.pending.round')=?)`,code,current.round,now,code,current.round)
       if(current.closes<=now) await run('UPDATE roulette_tables SET closes=? WHERE room=? AND round=? AND spin_at IS NULL',
         now+roundMs,code,current.round)
     }
@@ -127,46 +121,56 @@ export async function api(req,db,hosted=false) {
     if(table?.round===round&&table.spin_at===null&&table.closes<=Date.now()) table=await advanceRoulette(room)
     return collect(state,Boolean(table&&(table.round>round||table.round===round&&table.spin_at!==null)))
   }
-  async function roulettePacket(code,table,known){
-    if(!table) return {}
+  async function roulettePacket(owner,table,known){
     const round=table.spin_at!==null?table.round:table.last_round
     const starts=table.spin_at??table.last_spin_at
+    const packet=await snapshot(owner)
     let result=null
     if(round!==null&&round!==known){
-      const room=await select('SELECT secret FROM rooms WHERE code=?',code)
-      const number=await wheel(room.secret,round)
-      result={round,starts,number,color:number===0?'zero':reds.has(number)?'red':'black'}
+      const last=packet.state.last
+      const number=owner.room?await wheel((await select('SELECT secret FROM rooms WHERE code=?',owner.room)).secret,round)
+        :last?.game==='roulette'&&last.room==='solo:'+owner.id&&last.tableRound===round?last.number:null
+      if(number!==null) result={round,starts,number,color:number===0?'zero':reds.has(number)?'red':'black'}
     }
-    return {tableRound:round,table:result,rouletteWindow:{
+    return {...packet,tableRound:round,table:result,rouletteWindow:{
       round:table.round,closes:table.closes,opens:table.spin_at===null?null:table.spin_at+wheelMs
     }}
   }
-  async function confirmRoulette(owner,state){
-    const code=owner.room
+  async function playRoulette(owner,state,moves,expectedRound){
+    const code=owner.room??'solo:'+owner.id
     const table=await advanceRoulette(code,true)
+    if(moves===null) return json(await roulettePacket(owner,table,data.tableRound))
     if(table.spin_at!==null||table.closes<=Date.now()) return fail('Setzschluss. Warte, bis die Kugel liegt.')
-    if(data.rouletteRound!=null&&data.rouletteRound!==table.round) return fail('Eine neue Setzzeit hat begonnen.')
-    const chair=await select("SELECT seat FROM room_seats WHERE room=? AND profile=? AND seat LIKE 'roulette-%' AND at>?",
-      code,owner.id,Date.now()-seatLifetime)
-    if(!chair) return fail('Setz dich zuerst an den Roulettetisch.',409)
-    if(state.hand||state.pending||state.blackjackRoom) return fail('Schließe zuerst deine aktive Runde ab.')
-    const bets=Array.isArray(data.bets)?data.bets:[{choice:data.choice,bet:data.bet}]
-    if(!bets.length||bets.length>16||bets.some(b=>!b||!denominations.includes(b.bet)||!Object.hasOwn(feltFields,b.choice)))
+    if(expectedRound!==table.round) return fail('Eine neue Setzzeit hat begonnen.')
+    const pending=state.pending
+    if(state.hand||state.blackjackRoom||pending&&(pending.room!==code||pending.round!==table.round))
+      return fail('Schließe zuerst deine aktive Runde ab.')
+    if(!Array.isArray(moves)||!moves.length||moves.length>32||
+      moves.some(move=>move!==null&&(!move||!tableDenominations.includes(move.bet)||!Object.hasOwn(feltFields,move.choice))))
       return fail('Wähle ein freies Wettfeld und einen gültigen Chip.')
-    const total=bets.reduce((sum,wager)=>sum+wager.bet,0)
-    if(total>state.chips) return fail('Dieser Einsatz ist nicht verfügbar.')
-    const secret=(await select('SELECT secret FROM rooms WHERE code=?',code)).secret
-    state.chips-=total
-    state.pending={room:code,round:table.round,bet:total,choice:bets[0].choice,bets,secret}
+    const bets=pending?[...(pending.bets??[{choice:pending.choice,bet:pending.bet}])]:[]
+    let total=pending?.bet??0
+    for(const move of moves){
+      if(move===null){
+        const last=bets.pop()
+        if(last){state.chips+=last.bet;total-=last.bet}
+      }else{
+        if(move.bet>state.chips||bets.length>=rouletteBetLimit) return fail('Dieser Einsatz ist nicht verfügbar.')
+        bets.push({choice:move.choice,bet:move.bet})
+        state.chips-=move.bet
+        total+=move.bet
+      }
+    }
+    const secret=pending?.secret??(owner.room?(await select('SELECT secret FROM rooms WHERE code=?',code)).secret:token())
+    state.pending=bets.length?{room:code,round:table.round,bet:total,choice:bets[0].choice,bets,secret}:null
     const now=Date.now()
-    const result=await run(`UPDATE profiles SET state=?,version=version+1 WHERE id=? AND version=? AND room=?
+    const result=await run(`UPDATE profiles SET state=?,version=version+1 WHERE id=? AND version=? AND room IS ?
       AND EXISTS (SELECT 1 FROM roulette_tables WHERE room=? AND round=? AND spin_at IS NULL AND closes>?)
-      AND EXISTS (SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat LIKE 'roulette-%' AND at>?)`,
-      JSON.stringify(state),owner.id,owner.version,code,code,table.round,now,code,owner.id,now-seatLifetime)
+      AND (room IS NULL OR EXISTS (SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat LIKE 'roulette-%' AND at>?))`,
+      JSON.stringify(state),owner.id,owner.version,owner.room,code,table.round,now,code,owner.id,now-seatLifetime)
     if(!result.meta.changes) return fail('Der Tisch wurde aktualisiert. Prüfe deinen Einsatz erneut.',409)
-    const next=await advanceRoulette(code)
     const fresh=await select('SELECT * FROM profiles WHERE id=?',owner.id)
-    return json({...await snapshot(fresh),...await roulettePacket(code,next,data.tableRound)})
+    return json(await roulettePacket(fresh,await advanceRoulette(code),data.tableRound))
   }
   if(req.method==='GET' && route==='me'){
     const lockedRoom=JSON.parse(profile.state).blackjackRoom
@@ -188,19 +192,26 @@ export async function api(req,db,hosted=false) {
     return json(await snapshot(await select('SELECT * FROM profiles WHERE id=?',profile.id)))
   }
   if(route==='blackjack-table'){
-    if(!profile.room) return fail('Erstelle zuerst eine Gruppe oder tritt einer bei.')
     if(!['bet','hit','hold','view'].includes(data.action)) return fail('Ungültiger Spielzug.')
     const command=data.action==='view'?null:data.action
     let chair
-    if(command){
+    if(command&&!profile.room){
+      if(!validSeat(data.chair)||!data.chair.startsWith('blackjack-')) return fail('Setz dich zuerst an den Blackjack-Tisch.',409)
+      chair=data.chair
+    }else if(command){
       const own=await select("SELECT seat FROM room_seats WHERE room=? AND profile=? AND seat LIKE 'blackjack-%' AND at>?",
         profile.room,profile.id,Date.now()-seatLifetime)
       if(!own) return fail('Setz dich zuerst an den Blackjack-Tisch.',409)
       chair=own.seat
     }
-    const result=await sharedBlackjack(db,profile.room,profile,command,{...data,chair})
+    const result=await sharedBlackjack(db,profile.room??'solo:'+profile.id,profile,command,{...data,chair})
     const fresh=await select('SELECT * FROM profiles WHERE id=?',profile.id)
     return json({...await snapshot(fresh),blackjackTable:result.table,error:result.error})
+  }
+  if(route==='roulette'){
+    if(!['view','wager'].includes(data.action)||data.action==='wager'&&!Array.isArray(data.moves)) return fail('Ungültiger Spielzug.')
+    const state=JSON.parse(profile.state)
+    return playRoulette(profile,state,data.action==='view'?null:data.moves,data.rouletteRound)
   }
   if(route==='game') {
     let owner=profile
@@ -211,9 +222,14 @@ export async function api(req,db,hosted=false) {
       state=JSON.parse(owner.state)
     }
     // Existing solo hands stay playable. New group hands are funded at the common table.
-    if(profile.room&&data.action==='blackjack') return fail('Setze am gemeinsamen Blackjack-Tisch.',409)
+    if((profile.room||state.blackjackRoom)&&data.action==='blackjack') return fail('Setze am Blackjack-Tisch.',409)
+    if(data.action==='lounge'&&owner.room&&!await select("SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat='lounge-0' AND at>?",
+      owner.room,owner.id,Date.now()-seatLifetime)) return fail('Nimm zuerst in der Loge Platz.',409)
     const collected=await collectPending(state)
-    if(owner.room&&data.action==='roulette') return confirmRoulette(owner,state)
+    if(owner.room&&data.action==='roulette'){
+      const round=data.rouletteRound??(await advanceRoulette(owner.room,true)).round
+      return playRoulette(owner,state,data.bets??[{choice:data.choice,bet:data.bet}],round)
+    }
     const error=gameAction(state,data,null)
     if(error && !collected) return fail(error)
     if(!await save(owner,state)) return fail('Dein Spielstand hat sich geändert. Versuche es erneut.',409)
@@ -292,6 +308,12 @@ export async function api(req,db,hosted=false) {
       WHERE presence.at<=excluded.at AND (presence.room<>excluded.room OR presence.name<>excluded.name
         OR presence.x<>excluded.x OR presence.z<>excluded.z OR presence.heading<>excluded.heading
         OR presence.moving<>excluded.moving OR presence.jump<>excluded.jump OR presence.at<excluded.at-3000 OR (${newEmote}))`).bind(x,z,now,heading,moving,emote,jump,profile.id,profile.room)
+    if(data.motionOnly===true){
+      const samples=db.prepare(`SELECT profile AS id,x,z,heading,moving,at,jump FROM presence
+        WHERE room=? AND profile<>? AND at>? ORDER BY at DESC LIMIT 20`).bind(profile.room,profile.id,now-4800)
+      const [,nearby]=await db.batch([upsert,samples])
+      return json({motion:nearby.results})
+    }
     const peers=db.prepare(`SELECT p.profile AS id,p.name,p.x,p.z,p.heading,p.moving,p.at,s.seat,p.emote,p.jump,
         CASE WHEN s.seat LIKE 'slots-%' AND json_extract(pr.state,'$.last.game')='slots'
           AND json_extract(pr.state,'$.last.at')>? THEN json_extract(pr.state,'$.last') END AS slotResult
@@ -327,9 +349,8 @@ export async function api(req,db,hosted=false) {
       if(marked===profile.room && shared.table?.phase==='settled') owner=await select('SELECT * FROM profiles WHERE id=?',profile.id)
     }
     const activeRoulette=yourSeat?.startsWith('roulette-')
-    const roulette=activeRoulette?await roulettePacket(profile.room,await advanceRoulette(profile.room,true),data.tableRound):{}
-    const packet=await snapshot(owner)
-    return json({...packet,...blackjack,...roulette,players,yourSeat,signals,serverTime:Date.now()})
+    const packet=activeRoulette?await roulettePacket(owner,await advanceRoulette(profile.room,true),data.tableRound):await snapshot(owner)
+    return json({...packet,...blackjack,players,yourSeat,signals,serverTime:Date.now()})
 
   }
   return fail('Route nicht gefunden.',404)
