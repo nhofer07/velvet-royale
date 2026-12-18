@@ -1,6 +1,6 @@
 import {sharedBlackjack} from './shared-blackjack.mjs'
 import {wheelMs,gestureDuration,validEmote,tableDenominations,rouletteBetLimit,feltFields} from '../public/effects.mjs'
-import {newState,token,invite,collect,gameAction,visibleState,roundMs,wheel,reds} from './games.mjs'
+import {newState,token,invite,collect,collectSlot,gameAction,visibleState,roundMs,wheel,reds} from './games.mjs'
 
 const week=7*24*3600
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}})
@@ -115,11 +115,12 @@ export async function api(req,db,hosted=false) {
     return await select('SELECT * FROM roulette_tables WHERE room=?',code)
   }
   async function collectPending(state){
-    if(!state.pending?.room) return collect(state)
+    const slot=collectSlot(state)
+    if(!state.pending?.room) return (await collect(state))||slot
     const {room,round}=state.pending
     let table=await select('SELECT * FROM roulette_tables WHERE room=?',room)
     if(table?.round===round&&table.spin_at===null&&table.closes<=Date.now()) table=await advanceRoulette(room)
-    return collect(state,Boolean(table&&(table.round>round||table.round===round&&table.spin_at!==null)))
+    return (await collect(state,Boolean(table&&(table.round>round||table.round===round&&table.spin_at!==null))))||slot
   }
   async function roulettePacket(owner,table,known){
     const round=table.spin_at!==null?table.round:table.last_round
@@ -143,7 +144,7 @@ export async function api(req,db,hosted=false) {
     if(table.spin_at!==null||table.closes<=Date.now()) return fail('Setzschluss. Warte, bis die Kugel liegt.')
     if(expectedRound!==table.round) return fail('Eine neue Setzzeit hat begonnen.')
     const pending=state.pending
-    if(state.hand||state.blackjackRoom||pending&&(pending.room!==code||pending.round!==table.round))
+    if(state.pendingSlot||state.hand||state.blackjackRoom||pending&&(pending.room!==code||pending.round!==table.round))
       return fail('Schließe zuerst deine aktive Runde ab.')
     if(!Array.isArray(moves)||!moves.length||moves.length>32||
       moves.some(move=>move!==null&&(!move||!tableDenominations.includes(move.bet)||!Object.hasOwn(feltFields,move.choice))))
@@ -169,6 +170,15 @@ export async function api(req,db,hosted=false) {
       AND (room IS NULL OR EXISTS (SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat LIKE 'roulette-%' AND at>?))`,
       JSON.stringify(state),owner.id,owner.version,owner.room,code,table.round,now,code,owner.id,now-seatLifetime)
     if(!result.meta.changes) return fail('Der Tisch wurde aktualisiert. Prüfe deinen Einsatz erneut.',409)
+    // Once every currently occupied seat has a wager, all clients share the same two-second deadline.
+    if(bets.length){
+      await run(`UPDATE roulette_tables SET closes=min(closes,?)
+        WHERE room=? AND round=? AND spin_at IS NULL AND closes>?
+          AND NOT EXISTS (SELECT 1 FROM room_seats s JOIN profiles p ON p.id=s.profile
+            WHERE s.room=? AND s.seat LIKE 'roulette-%' AND s.at>?
+              AND (json_extract(p.state,'$.pending.room') IS NOT ? OR json_extract(p.state,'$.pending.round') IS NOT ?))`,
+        now+2000,code,table.round,now,code,now-seatLifetime,code,table.round)
+    }
     const fresh=await select('SELECT * FROM profiles WHERE id=?',owner.id)
     return json(await roulettePacket(fresh,await advanceRoulette(code),data.tableRound))
   }

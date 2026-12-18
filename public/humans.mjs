@@ -222,7 +222,7 @@ export function prepareHumans(data){
     const outfit=model.dancer?new T.Color(color).lerp(new T.Color(0x353643),.06):fabric.clone().lerp(new T.Color(color),staff?.19:.24)
     const materials=[
       new T.MeshStandardMaterial({color:skin,roughness:.64,vertexColors:true}),
-      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.40:.82,metalness:model.dancer?.12:.02,side:model.dancer?T.DoubleSide:T.FrontSide}),
+      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.32:.82,metalness:model.dancer?.18:.02,side:model.dancer?T.DoubleSide:T.FrontSide}),
       new T.MeshStandardMaterial({color:0x27252d,roughness:.87}),
       new T.MeshStandardMaterial({color:0x1e1a22,roughness:.42}),
       new T.MeshStandardMaterial({color:staff?0xe0ded6:0xa9bbc5,roughness:.76}),
@@ -234,6 +234,9 @@ export function prepareHumans(data){
     const [skinGeometry,clothesGeometry]=firstPerson?(model.armGeometry??=splitGeometry(model,true)):(model.layers??=splitGeometry(model,false))
     const mesh=new T.SkinnedMesh(skinGeometry,materials)
     const clothing=new T.SkinnedMesh(clothesGeometry,materials)
+    // Skinned bounds computed before animation cannot describe every dance pose.
+    mesh.frustumCulled=false
+    clothing.frustumCulled=false
     mesh.add(clothing)
     const bones=model.joints.map(([name])=>{const bone=new T.Bone();bone.name=name;return bone})
     const joints={}

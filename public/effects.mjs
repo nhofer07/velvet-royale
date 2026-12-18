@@ -73,7 +73,8 @@ export const revueDancers=[
   {name:'Liv',model:'rose',color:0xba8641}
 ]
 export const loungeOffers={
-  dance:{label:'Privater Tanz',price:250,duration:26000}
+  dance:{label:'Privater Tanz',price:250,duration:26000},
+  company:{label:'Exklusive Cabaret-Show',price:350,duration:32000}
 }
 
 export const seats=Object.fromEntries(
@@ -139,8 +140,8 @@ export const cabinetGames={
   vault:{
     title:'Sternengruft', mark:'✷', tone:'#ffd78e', backdrop:'#33233d',
     label:'5 Linien · Freispiele',
-    symbols:['☾','✷','◈','⌬','✦','⊙','△','♢','Ψ','✧'],
-    rules:['3 / 4 / 5 gleiche ab links: 2× / 5× / 16×','✷ verdoppelt den Gewinn seiner Linie','3 ✧ in der Mitte geben 3 Freispiele']
+    symbols:['☾','✷','◈','⌬','✦','☾','△','✷','◈','✧'],
+    rules:['3 / 4 / 5 gleiche ab links: 2× / 5× / 16×','✷ verdoppelt den Gewinn seiner Linie','2 ✧ in der Mitte geben 2 Freispiele; ab 3 gibt es 5']
   },
   reef:{
     title:'Nebelriff', mark:'❋', tone:'#83efdf', backdrop:'#12444b',

@@ -1205,10 +1205,17 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     }
   }
   let blackjackView=[[],[]], liveHand=false, lastSoloResult=null
+  const clearingCards=[], clearingStakes=[]
   function removeCard(key,card){
-    bj.remove(card.mesh)
-    card.face.geometry.dispose()
     tableCards.delete(key)
+    if(reduce||!card.mesh.visible){
+      bj.remove(card.mesh);card.face.geometry.dispose();return
+    }
+    clearingCards.push({card,started:performance.now(),from:card.mesh.position.clone(),rotation:card.mesh.rotation.clone()})
+  }
+  function clearStake(stake){
+    if(reduce){bj.remove(stake.group);return}
+    clearingStakes.push({stake,started:performance.now(),from:stake.group.position.clone()})
   }
   const handPlaques=new Map()
   function paintHandPlaques(layouts){
@@ -1238,7 +1245,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       id:sharedBJ.id+':'+p.id+':'+i,cards:hand.cards,x:(Number(p.seat.at(-1))-1)*1.1,z:p.hands?.length>1?.30+i*.31:.398
     }))):[]
     if(!sharedBJMode&&ownIndex!==null) layouts.push({id:'player',cards:blackjackView[0],x:(ownIndex-1)*1.1,z:.398})
-    layouts.push({id:'house',cards:sharedBJMode?sharedBJ?.dealer??[]:ownIndex===null?[]:blackjackView[1],x:0,z:-.45})
+    layouts.push({id:sharedBJMode?'house:'+sharedBJ?.id:'house',cards:sharedBJMode?sharedBJ?.dealer??[]:ownIndex===null?[]:blackjackView[1],x:0,z:-.45})
     paintHandPlaques(layouts)
     const deal=[]
     for(const layout of layouts){
@@ -1248,7 +1255,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         const x=layout.x+(index-(layout.cards.length-1)/2)*.18
         const existing=tableCards.get(key)
         if(existing){
-          existing.x=x
+          existing.x=x;existing.z=layout.z
           if(existing.number!==number){existing.number=number;existing.flip=performance.now()}
           continue
         }
@@ -1278,7 +1285,10 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       active.add(player.id)
       let stake=sharedStakes.get(player.id)
       if(!stake || stake.bet!==player.bet || stake.round!==sharedBJ.id){
-        if(stake) bj.remove(stake.group)
+        if(stake){
+          if(stake.round!==sharedBJ.id) clearStake(stake)
+          else bj.remove(stake.group)
+        }
         const x=(Number(player.seat.at(-1))-1)*1.1
         const base=group(bj,x+.21,.965,.634)
         const halo=tor(base,.131,.011,0,.008,0,pale.clone())
@@ -1294,7 +1304,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       stake.halo.material.color.set(turn?'#fff095':'#78efbb')
     }
     for(const [id,stake] of sharedStakes) if(!active.has(id)){
-      bj.remove(stake.group);sharedStakes.delete(id)
+      clearStake(stake);sharedStakes.delete(id)
     }
   }
   renderer.setAnimationLoop(()=>{
@@ -1461,6 +1471,23 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       else if(frame!==cabinetCelebration.frame){cabinetCelebration.frame=frame;paintCabinet(reelMs)}
     }
     let reach=0, slide=0
+    for(let i=clearingCards.length-1;i>=0;i--){
+      const {card,started,from,rotation}=clearingCards[i]
+      const progress=clamp((now-started)/520), ease=progress*progress*(3-2*progress)
+      const arc=Math.sin(progress*Math.PI)
+      card.mesh.position.set(mix(from.x,.91,ease),mix(from.y,1.075,ease)+arc*.055,mix(from.z,-.30,ease))
+      card.mesh.rotation.set(rotation.x-arc*.12,rotation.y,rotation.z)
+      card.mesh.scale.setScalar(1-ease*.65)
+      reach=Math.max(reach,arc*.78);slide=Math.max(slide,arc)
+      if(progress>=1){bj.remove(card.mesh);card.face.geometry.dispose();clearingCards.splice(i,1)}
+    }
+    for(let i=clearingStakes.length-1;i>=0;i--){
+      const {stake,started,from}=clearingStakes[i]
+      const p=clamp((now-started)/430), ease=p*p*(3-2*p)
+      stake.group.position.set(mix(from.x,.91,ease),from.y+Math.sin(p*Math.PI)*.07,mix(from.z,-.30,ease))
+      stake.group.scale.setScalar(1-ease*.8)
+      if(p>=1){bj.remove(stake.group);clearingStakes.splice(i,1)}
+    }
     tableCards.forEach(card=>{
       const age=now-card.started
       card.mesh.visible=reduce||age>=0
@@ -1470,7 +1497,9 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       const arc=Math.sin(progress*Math.PI)
       reach=Math.max(reach,Math.sin(Math.PI*clamp(age/285)))
       slide=Math.max(slide,arc)
-      card.mesh.position.set(mix(.91,card.x,travel),mix(1.075,.982,travel)+arc*.055,mix(-.30,card.z,travel))
+      const targetX=mix(.91,card.x,travel), targetZ=mix(-.30,card.z,travel)
+      const smooth=reduce||progress<1?1:1-Math.exp(-dt*17)
+      card.mesh.position.set(mix(card.mesh.position.x,targetX,smooth),mix(1.075,.982,travel)+arc*.055,mix(card.mesh.position.z,targetZ,smooth))
       card.mesh.rotation.set(-Math.PI/2+arc*.12,arc*.10,mix(.22,card.angle,travel))
       if(card.flip){
         const flip=reduce?1:clamp((now-card.flip)/440)

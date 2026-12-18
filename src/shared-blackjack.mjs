@@ -189,6 +189,7 @@ export async function sharedBlackjack(db,room,actor=null,action=null,input={}){
         AND json_extract(p.state,'$.chips')>=?
         AND json_extract(p.state,'$.hand') IS NULL
         AND json_extract(p.state,'$.pending') IS NULL
+        AND json_extract(p.state,'$.pendingSlot') IS NULL
         AND json_extract(p.state,'$.blackjackRoom') IS ?)`:''
     const args=wager?[wager.id,actor.room,actor.room,wager.seat,now-12000,wager.amount,wager.existing?room:null]:[]
     const commands=[stmt(`UPDATE blackjack_tables SET state=?,version=version+1,mutation=? WHERE room=? AND version=?${guard}`,JSON.stringify(next),revision,room,row.version,...args)]

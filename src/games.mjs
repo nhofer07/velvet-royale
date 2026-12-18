@@ -1,4 +1,4 @@
-import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
+import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs,reelMs} from '../public/effects.mjs'
 
 export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null, nutrition:nutritionAt({})})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
@@ -39,6 +39,20 @@ const finish = (s, game, bet, payout, detail) => {
   s.rounds++
   if(payout>bet) s.wins++
   s.last = {game, net:payout-bet, payout, ...detail, at:Date.now()}
+}
+// The outcome is returned for the reel animation, but credit is persisted only after it stops.
+function finishSlots(s,bet,payout,detail){
+  const at=Date.now()
+  s.pendingSlot={payout,until:at+reelMs}
+  s.rounds++
+  if(payout>bet) s.wins++
+  s.last={game:'slots',net:payout-bet,payout,...detail,at}
+}
+export function collectSlot(s,now=Date.now()){
+  if(!s.pendingSlot||now<s.pendingSlot.until) return false
+  s.chips+=s.pendingSlot.payout
+  s.pendingSlot=null
+  return true
 }
 const roulette = (s, bets, number) => {
   const color = number===0 ? 'zero' : reds.has(number) ? 'red' : 'black'
@@ -84,6 +98,8 @@ function serveAlcohol(state,drink,choice){
 
 export function gameAction(s, data, room) {
   const {action,bet,choice}=data
+  collectSlot(s)
+  if(s.pendingSlot) return 'Warte, bis die Walzen stehen.'
   if(action==='lounge'||action==='lounge-start'){
     const now=Date.now()
     const visit=s.lounge
@@ -160,7 +176,7 @@ export function gameAction(s, data, room) {
     return
   }
   if(!['slots','blackjack'].includes(action)) return 'Unbekanntes Spiel.'
-  if(s.hand || s.pending || action==='blackjack'&&s.blackjackRoom) return 'Schließe zuerst deine aktive Runde ab.'
+  if(s.hand || s.pending || s.blackjackRoom) return 'Schließe zuerst deine aktive Runde ab.'
   if(action==='slots'&&data.variant!==undefined){
     const variant=data.variant
     if(!Object.hasOwn(cabinetGames,variant)) return 'Dieses Spiel gibt es am Automaten nicht.'
@@ -173,9 +189,10 @@ export function gameAction(s, data, room) {
     const grid=cabinetGrid(variant,stops)
     const wins=cabinetWins(variant,grid)
     const multiplier=wins.reduce((total,win)=>total+win.multiplier,0)
-    const awarded=variant==='vault'&&grid[1].filter(symbol=>symbol==='✧').length>=3?3:0
+    const scatters=variant==='vault'?grid[1].filter(symbol=>symbol==='✧').length:0
+    const awarded=scatters>=3?5:scatters===2?2:0
     if(awarded) s.freeVault={bet:stake,remaining:Math.min(12,(s.freeVault?.remaining??0)+awarded)}
-    finish(s,'slots',free?0:stake,stake*multiplier,{variant,stops,grid,reels:grid[1],wins,awarded,free})
+    finishSlots(s,free?0:stake,stake*multiplier,{variant,stops,grid,reels:grid[1],wins,awarded,free})
     return
   }
   if(!(action==='blackjack'?blackjackDenominations:denominations).includes(bet) || bet>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
@@ -183,8 +200,8 @@ export function gameAction(s, data, room) {
   if(action==='slots') {
     const reels=[slots[random(6)],slots[random(6)],slots[random(6)]]
     const distinct=new Set(reels).size
-    const multiplier=distinct===1 ? (reels[0]==='7'?30:12) : distinct===2 ? 1 : 0
-    finish(s,'slots',bet,bet*multiplier,{reels})
+    const multiplier=distinct===1 ? (reels[0]==='7'?30:12) : distinct===2 ? 2 : 0
+    finishSlots(s,bet,bet*multiplier,{reels})
   } else {
     const cards=shuffledDeck()
     s.hand={bet, deck:cards, player:[cards.pop(),cards.pop()],dealer:[cards.pop(),cards.pop()]}
