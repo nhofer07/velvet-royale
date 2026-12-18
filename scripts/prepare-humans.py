@@ -109,7 +109,7 @@ def contour_sections(sample, low, high, center, steps, rows, padding, hair=False
             y = low(angle)+(high(angle)-low(angle))*fraction
             hit = sample(y,angle,center,hair)
             if hit is None:
-                for delta in (-.004,.004,-.009,.009,-.016,.016):
+                for delta in (-.004,.004,-.009,.009,-.016,.016,-.025,-.040,-.060):
                     hit = sample(y+delta,angle,center,hair)
                     if hit:
                         break
@@ -159,8 +159,7 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
         for vertex, weight in entries:
             influence[vertex][idx[dest]] += weight
 
-    # Dress through material regions on the continuous, skinned surface.
-    groups = [[] for _ in range(8)]
+    groups = [[] for _ in range(9)]
     face_zone = center(rig['bones']['head']['head'])[1]
     mouth = center('oris03.L____head') if 'oris03.L____head' in rig['joints'] else [0, face_zone+.002, .149]
     sole_height = rests[idx['foot.L']][1]
@@ -219,14 +218,42 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
         return index
 
     for vertex in points:
-        x, y, z = vertices[vertex]
-        if not dancer and material('body', (abs(x), y, z)) == 1:
-            # Give the tailored fabric clearance at the shoulders and waist.
-            edge = min(1, max(0, (sleeve_end+.006-abs(x))/.052),
-                    max(0, (neck_height-.013-y)/.085), max(0, (y-coat_floor)/.05))
-            x *= 1+.067*edge
-            z += (z-.019)*.13*edge
-        append_vertex((x,y,z),vertex)
+        append_vertex(vertices[vertex],vertex)
+
+    # Tailor a separate weighted shell. The cloth seams no longer share skin vertices.
+    if not dancer:
+        normals = [[0.,0.,0.] for _ in points]
+        for indices in groups[:5]:
+            for i in range(0,len(indices),3):
+                a, b, c = indices[i:i+3]
+                q,r,t = [vertices[points[index]] for index in (a,b,c)]
+                u,v = [r[j]-q[j] for j in range(3)],[t[j]-q[j] for j in range(3)]
+                normal = (u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
+                for index in (a,b,c):
+                    for axis in range(3):
+                        normals[index][axis] += normal[axis]
+        for garment, ease in [(1,.008),(2,.015),(3,.014)]:
+            indices=groups[garment]
+            shell={}
+            for index in dict.fromkeys(indices):
+                source=points[index]
+                x,y,z=vertices[source]
+                normal=normals[index]
+                magnitude=max(1e-8,math.sqrt(sum(value**2 for value in normal)))
+                if garment==1:
+                    shoulder=min(1.,max(0.,(y-coat_floor)/.12),max(0.,(neck_height-.013-y)/.085))
+                    wrist=min(1., max(0., (sleeve_end+.006-abs(x))/.052))
+                    allowance=.007+ease*shoulder*wrist
+                    crease=.0033*math.sin(48*y+14*x)*math.sin(10*z+6*x)
+                elif garment==2:
+                    allowance=.009+ease*min(1.,max(0.,(coat_floor-y)/.10),max(0.,(y-sole_height)/.14))
+                    crease=.0034*math.cos(52*y+abs(x)*16)
+                else:
+                    allowance= ease if y>sole_height*.65 else .006
+                    crease=0
+                shell[index]=append_vertex(tuple(value+(allowance+crease)*normal[axis]/magnitude
+                    for axis,value in enumerate((x,y,z))),source)
+            groups[garment]=[shell[index] for index in indices]
 
     sample = surface_sampler(vertices,faces)
 
@@ -258,6 +285,48 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
         mesh_shell(lambda a:waist-.070-.024*(1-abs(math.sin(a))),lambda a:waist+.066,.018,.010,1)
 
     else:
+        mesh_shell(lambda a:coat_floor-.023+.014*math.cos(a),
+            lambda a:neck_height-.016-.011*math.cos(a),.018,.024,1)
+
+        # The sleeve and cuff form a continuous tube from the shoulder to the wrist.
+        for side, sign in [('L',1),('R',-1)]:
+            shoulder, elbow, wrist = [rests[idx[name+'.'+side]]
+                                     for name in ('upperarm01','lowerarm01','wrist')]
+            end=abs(wrist[0])-.022
+            start=abs(shoulder[0])-.036
+            sections=26
+            segments=20
+            offset=len(pos)//3
+            arm_bones={idx[name+'.'+side] for name in ('upperarm01','lowerarm01','wrist')}
+            arm_vertices=[i for i in body if vertices[i][0]*sign>start-.065 and
+                          sum(influence[i].get(bone,0) for bone in arm_bones)>.49]
+            for row in range(sections):
+                t=row/(sections-1)
+                x=start+(end-start)*t
+                left,right=(shoulder,elbow) if x<=abs(elbow[0]) else (elbow,wrist)
+                k=max(0.,min(1.,(x-abs(left[0]))/(abs(right[0])-abs(left[0]))))
+                yc=left[1]+(right[1]-left[1])*k
+                zc=left[2]+(right[2]-left[2])*k
+                radius=(.081-.039*t)*(1.0 if '-male-' in target else .84)
+                paired=[i for i in arm_vertices if abs(abs(vertices[i][0])-x)<.033] or arm_vertices
+                for j in range(segments):
+                    a=math.tau*j/segments
+                    roll=.0035*math.sin(21*t+2*a)*math.sin(math.pi*t)
+                    y=yc+(radius+roll)*math.sin(a)
+                    z=zc+(radius*.82+roll)*math.cos(a)
+                    garment=(sign*x,y,z)
+                    original=min(paired,key=lambda i: sum((vertices[i][axis]-garment[axis])**2 for axis in range(3)))
+                    append_vertex(garment,original)
+                    if row:
+                        prev=offset+(row-1)*segments
+                        vi=prev+j
+                        vj=prev+(j+1)%segments
+                        first=(vi,vi+segments,vj)
+                        second=(vj,vi+segments,vj+segments)
+                        seam=4 if row==sections-1 else 6 if row==sections-2 else 1
+                        if sign==1: groups[seam].extend((*first,*second))
+                        else: groups[seam].extend((*first[::-1],*second[::-1]))
+
         panel_center = .021
         rows, columns = 21, 17
 
@@ -270,7 +339,7 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
                 for column in range(columns):
                     angle = left+(right-left)*column/(columns-1)
                     radius, original = sample(y,angle,panel_center) or sample(y-.009,angle,panel_center)
-                    radius *= 1.095
+                    radius += .026
                     append_vertex((math.sin(angle)*radius,y,panel_center+math.cos(angle)*radius+padding),original)
                     if row and column:
                         a = start+(row-1)*columns+column-1
@@ -287,7 +356,17 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
                 outside = inside+.13+.29*math.sin(math.pi*t)
                 return (inside,outside) if side==1 else (-outside,-inside)
             front_panel(opening_low,opening_high,lapel,6,.010)
-        front_panel(opening_low+.02,opening_high-.032,lambda t: (-.065-.035*t,.065+.035*t),6,.013)
+        front_panel(opening_low+.02,opening_high-.032,lambda t: (-.065-.035*t,.065+.035*t),8,.017)
+        for y in (opening_low-.027,opening_low-.119):
+            radius, original = sample(y,.045,panel_center)
+            cx,z = .012,panel_center+radius+.032
+            center_index=append_vertex((cx,y,z+.003),original)
+            circumference=[]
+            for column in range(14):
+                angle=math.tau*column/14
+                circumference.append(append_vertex((cx+.008*math.cos(angle),y+.008*math.sin(angle),z),original))
+            for column,point in enumerate(circumference):
+                groups[8].extend((center_index,point,circumference[(column+1)%14]))
 
     return {
         'joints': [[name, parent, [round(x, 5) for x in point]] for name, parent, point in zip(BONES, parents, rests)],

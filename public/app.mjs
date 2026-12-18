@@ -1,10 +1,10 @@
 import {roomRealtime} from '/realtime.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,loungeOffers,revueDancers,barServiceStopped,barRefusal,mod,clamp,denominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,buffetMenu,nutritionAt,bodyShapeOf,alcoholLevel,loungeOffers,revueDancers,barServiceStopped,barRefusal,mod,clamp,denominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
 
 const $=(id)=>document.getElementById(id)
 const dialog=$('dialog'), body=$('dialog-body'), emoteMenu=$('emote-menu')
 let localEmote=null
-const names={slots:'Slots',roulette:'Roulette',blackjack:'Blackjack',bar:'Velvet Bar',lounge:'Velvet Loge'}
+const names={slots:'Slots',roulette:'Roulette',blackjack:'Blackjack',bar:'Velvet Bar',buffet:'Royale Buffet',lounge:'Velvet Loge'}
 const choices=denominations
 const gameChoices=game=>game==='blackjack'||game==='roulette'?tableDenominations:choices
 const num=new Intl.NumberFormat('de-AT')
@@ -19,7 +19,7 @@ let seat=null, nearest=null, tableRound=null, wheelView=null, slotsView=null
 let blackjackTable=null, rouletteWindow=null, barLockedUI=false
 let rouletteMoves=[], rouletteSending=false
 let blackjackBets=[], blackjackSending=false, loungeDisplayed=false
-let talkingDancer=null, loungeReserved=false
+let talkingDancer=null, loungeReserved=false, avatarPreview=false
 let cabinetGame=defaultCabinetGame, cabinetMode='game'
 try{
   const saved=localStorage.getItem('velvet-cabinet')
@@ -73,7 +73,10 @@ updateSound()
 function sync(data){
   const old=room, oldState=state
   if('profile' in data) profile=data.profile
-  if(data.state) state=data.state
+  if(data.state){
+    state=data.state
+    if(bodyShapeOf(oldState)!==bodyShapeOf(state)) world?.setBodyShape(bodyShapeOf(state))
+  }
   if('room' in data) room=data.room
   if(typeof data.serverTime==='number') nowOffset=data.serverTime+(data.transit??0)-Date.now()
   if(old!==room||('profile' in data&&data.profile===null)){
@@ -153,6 +156,7 @@ function open(page){
   }
   if(dialog.open && (dialog.matches(':modal')===station)) dialog.close()
   current=page;err='';info=''
+  if(page!=='buffet'){avatarPreview=false;world?.previewAvatar(false)}
   if(station&&!gameChoices(page).includes(bet)){bet=25;world?.setChip(bet)}
   if(page==='profile') profileMode=profile?.guest?'upgrade':'register'
   dialog.classList.toggle('game-dock',station&&Boolean(world))
@@ -165,7 +169,8 @@ function open(page){
   if(!dialog.open&&!(station&&world)) dialog.showModal()
 }
 function dismiss(){
-  current=null;err='';info='';rendered=null
+  current=null;err='';info='';rendered=null;avatarPreview=false
+  world?.previewAvatar(false)
   dialog.close()
   document.body.classList.remove('at-station')
   $('station-hud').hidden=true
@@ -420,6 +425,12 @@ function drawGame(){
       <p class="rules">${num.format(wagered(rouletteBets()))} Chips gesetzt</p>
       <button class="second-button" data-action="roulette-undo" ${locked||!rouletteBets().length?'disabled':''}>Letzten Chip zurücknehmen</button>
       <p class="rules">Rot und Schwarz zahlen 2×, die grüne Null 36×.</p>`
+  }else if(game==='buffet'){
+    const vitals=nutritionAt(state,Date.now()+nowOffset)
+    content=`<p class="rules">Sättigung ${Math.round(vitals.food)} % · Alkohol ${Math.round(alcoholLevel(state.buzz,Date.now()+nowOffset)*100)} %</p>
+      <div class="drink-menu">${Object.entries(buffetMenu).map(([id,dish])=>
+        `<button class="second-button" data-action="buffet" value="${id}" ${dish.price>state.chips||dish.strength&&barServiceStopped(state.buzz,Date.now()+nowOffset)?'disabled':''}>
+          <span>${dish.name}</span><strong>${dish.price} Chips</strong></button>`).join('')}</div>`
   }else if(game==='lounge'){
     content='<p class="desc">Die Tänzerinnen nehmen Buchungen direkt an der Bühne an.</p>'
   }else if(game==='blackjack'){
@@ -569,6 +580,20 @@ function bookLounge(offer){
     beginEscort(dancer)
   })
 }
+function paintBuffetVitals(){
+  const vitals=nutritionAt(state,Date.now()+nowOffset)
+  const values={food:vitals.food,alcohol:100*alcoholLevel(state.buzz,Date.now()+nowOffset)}
+  for(const [key,level] of Object.entries(values)){
+    const meter=$('buffet-'+key)
+    const value=Math.round(level)
+    if(meter.value!==value) meter.value=value
+  }
+}
+function toggleAvatarPreview(){
+  avatarPreview=!avatarPreview
+  world?.previewAvatar(avatarPreview)
+  paint()
+}
 function physicalHUD(){
   const game=current
   const result=state.last?.game===game?state.last:null
@@ -578,6 +603,8 @@ function physicalHUD(){
   paintTableResult('roulette',game==='roulette'?rouletteOutcome():null)
   const hud=$('station-hud'), speaker=$('station-speaker'), status=$('station-text'), actions=$('station-actions')
   hud.hidden=false
+  $('buffet-vitals').hidden=game!=='buffet'
+  if(game==='buffet') paintBuffetVitals()
   speaker.textContent=game==='bar'?'Barkeeper':game==='slots'?slotTitle():names[game]
   status.classList.toggle('error',Boolean(err))
   let text='',buttons=''
@@ -585,6 +612,13 @@ function physicalHUD(){
     barLockedUI=barServiceStopped(state.buzz,Date.now()+nowOffset)
     text=barLockedUI?barRefusal:'Was darf’s sein?'
     buttons=Object.entries(drinks).map(([id,d])=>`<button data-station="drink" value="${id}" ${d.price>state.chips||barServiceStopped(state.buzz,Date.now()+nowOffset)?'disabled':''}>${d.name} <strong>${d.price}</strong></button>`).join('')
+  }
+  if(game==='buffet'){
+    barLockedUI=barServiceStopped(state.buzz,Date.now()+nowOffset)
+    text=avatarPreview?'Dein Avatar':barLockedUI?barRefusal:'Was darf’s sein?'
+    buttons=`<button data-station="avatar" aria-pressed="${avatarPreview}">${avatarPreview?'Zurück zum Buffet':'Avatar ansehen'}</button>`
+    if(!avatarPreview) buttons=Object.entries(buffetMenu).map(([id,dish])=>
+      `<button data-station="buffet" value="${id}" ${dish.price>state.chips||dish.strength&&barServiceStopped(state.buzz,Date.now()+nowOffset)?'disabled':''}>${dish.name} <strong>${dish.price}</strong></button>`).join('')+buttons
   }
   if(game==='lounge'){
     loungeDisplayed=loungeActive()
@@ -618,9 +652,9 @@ function physicalHUD(){
     text=busyRoll?'Die Kugel rollt …':amount?`${num.format(amount)} Chips auf dem Filz`:
       resultLine||`Chip ${num.format(bet)} · Klicke auf ein beschriftetes Feld`
     buttons=`<button data-station="undo"${amount&&canWager()?'':' disabled'}>Letzten Chip zurücknehmen</button>`
-    if(state.chips<10&&!state.pending&&!amount) buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
+    if(state.chips<10&&!state.pending&&!amount&&!running('roulette')&&!roulettePhase().locked) buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
   }
-  if((game==='bar'||game==='slots')&&state.chips<10&&!state.hand&&!state.pending&&!state.freeVault?.remaining)
+  if((game==='bar'||game==='slots'||game==='buffet')&&state.chips<10&&!state.hand&&!state.pending&&!state.freeVault?.remaining)
     buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
   const next=game==='bar'&&barLockedUI?barRefusal:err||info||text
   status.hidden=!next
@@ -633,6 +667,8 @@ $('station-actions').addEventListener('click',e=>{
   if(!button) return
   const action=button.dataset.station
   if(action==='drink') play('bar','drink',button.value)
+  else if(action==='buffet') play('buffet','buffet',button.value)
+  else if(action==='avatar') toggleAvatarPreview()
   else if(action==='bet') selectChip(+button.value)
   else if(action==='undo') queueRoulette(null)
   else if(action==='reset') play(current,'reset')
@@ -694,9 +730,10 @@ function updateCountdown(){
 }
 function animate(){
   const time=now()
+  if(current==='buffet'&&seat) paintBuffetVitals()
   if(loungeReserved!==hasLoungeReservation()) updateLounge()
   if(current==='lounge'&&seat&&loungeDisplayed!==loungeActive()) paint()
-  if(current==='bar'&&barLockedUI!==barServiceStopped(state.buzz,Date.now()+nowOffset)) paint()
+  if((current==='bar'||current==='buffet')&&barLockedUI!==barServiceStopped(state.buzz,Date.now()+nowOffset)) paint()
   if((current==='roulette'||current==='blackjack')&&seat) updateStationTimer()
   if(slotsView){
     const elapsed=time-slotsView.started
@@ -784,6 +821,12 @@ function play(game,action='play',choice){
     if(action==='drink') world?.serveDrink()
     sync(packet)
     paint()
+    if(action==='buffet'){
+      setMessage(buffetMenu[choice].name+' serviert.')
+      setTimeout(()=>{
+        if(current==='buffet'&&info===buffetMenu[choice].name+' serviert.'){info='';paint()}
+      },1800)
+    }
     if(action==='drink'){
       setMessage(drinks[choice].name+' kommt sofort.')
       setTimeout(()=>{
@@ -813,7 +856,7 @@ function moveBlackjack(action){
     return
   }
   if(busy) return
-  const move=action==='stand'?'hold':'hit'
+  const move=action==='stand'?'hold':action
   void task(async()=>{
     const result=await api('blackjack-table',{action:move,chair:seat,roundId:blackjackTable?.id,version:blackjackTable?.version})
     sync(result);paint()
@@ -891,6 +934,7 @@ function worldAction(game,action){
     else if(action!=='bet') play(game,action)
   }
   else if(game==='bar') play(game,'drink',action)
+  else if(game==='buffet'&&Object.hasOwn(buffetMenu,action)) play(game,'buffet',action)
 }
 body.addEventListener('submit',e=>{
   e.preventDefault()
@@ -922,6 +966,7 @@ body.addEventListener('click',event=>{
   if(action==='blackjack'||action==='roulette'){navigate(action);return}
   if(action==='stand-seat'){void seatAction(seat);return}
   if(action==='lounge-book'){bookLounge(button.value);return}
+  if(action==='buffet'){play('buffet','buffet',button.value);return}
   if(action==='drink'){play('bar','drink',button.value);return}
   if(['play','hit','stand','reset'].includes(action)){play(current,action);return}
   void task(async()=>{
@@ -1024,6 +1069,7 @@ import('/world.mjs').then(({createWorld})=>{
   })
   world.setIdentity(profile,room,Boolean(room))
   world.setCabinetCredit(state.chips)
+  world.setBodyShape(bodyShapeOf(state))
   world.setBuzz(state.buzz&&{...state.buzz,until:state.buzz.until-nowOffset})
   world.updatePeers(players)
   updateLounge()

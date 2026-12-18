@@ -1,6 +1,6 @@
-import {drinks,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
+import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs} from '../public/effects.mjs'
 
-export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null})
+export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null, nutrition:nutritionAt({})})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
 export { roundMs }
 export const roundNumber = () => Math.floor(Date.now()/roundMs)
@@ -54,9 +54,9 @@ export async function collect(s,resolved=false) {
   s.pending=null
   return true
 }
-export function blackjackPayout(bet,player,dealer){
+export function blackjackPayout(bet,player,dealer,allowNatural=true){
   const p=blackjackValue(player), d=blackjackValue(dealer)
-  const natural=p===21&&player.length===2
+  const natural=allowNatural&&p===21&&player.length===2
   const houseNatural=d===21&&dealer.length===2
   if(p>21 || houseNatural&&!natural) return 0
   if(natural&&!houseNatural) return bet*2.5
@@ -72,6 +72,16 @@ const settleHand = (s, stood) => {
   })
   s.hand=null
 }
+function serveAlcohol(state,drink,choice){
+  const now=Date.now()
+  const active=state.buzz?.until>now?state.buzz:null
+  if(barServiceStopped(active,now)) return barRefusal
+  if(!drink||state.chips<drink.price) return 'Für dieses Getränk reichen die Chips nicht.'
+  state.chips-=drink.price
+  state.buzz={level:Math.min(barCutoff,(active?.level??0)+drink.strength),
+    until:now+Math.min(30000,(active?active.until-now:0)+drink.seconds*1000),choice}
+}
+
 export function gameAction(s, data, room) {
   const {action,bet,choice}=data
   if(action==='lounge'||action==='lounge-start'){
@@ -95,16 +105,21 @@ export function gameAction(s, data, room) {
     s.lounge={offer:choice,dancer:data.dancer,expires:now+5*60*1000,started:null,until:null}
     return
   }
-  if(action==='drink'){
-    const now=Date.now()
-    const active=s.buzz?.until>now?s.buzz:null
-    if(barServiceStopped(active,now)) return barRefusal
-    const drink=Object.hasOwn(drinks,choice)?drinks[choice]:null
-    if(!drink || s.chips<drink.price) return 'Für dieses Getränk reichen die Chips nicht.'
-    s.chips-=drink.price
-    s.buzz={level:Math.min(barCutoff,(active?.level??0)+drink.strength),
-      until:now+Math.min(30000,(active?active.until-now:0)+drink.seconds*1000),choice}
+  if(action==='buffet'){
+    const dish=Object.hasOwn(buffetMenu,choice)?buffetMenu[choice]:null
+    if(!dish) return 'Wähle etwas vom Buffet.'
+    if(!dish.food) return serveAlcohol(s,dish,choice)
+    if(s.chips<dish.price) return 'Für diese Bestellung reichen die Chips nicht.'
+    const vitals=nutritionAt(s)
+    const fullness=vitals.food+dish.food
+    vitals.body=Math.min(1,vitals.body+Math.max(0,fullness-100)/130)
+    vitals.food=Math.min(100,fullness)
+    s.chips-=dish.price
+    s.nutrition=vitals
     return
+  }
+  if(action==='drink'){
+    return serveAlcohol(s,Object.hasOwn(drinks,choice)?drinks[choice]:null,choice)
   }
   if(action==='reset') {
     if(s.chips>=10 || s.hand || s.pending || s.blackjackRoom) return 'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.'
@@ -112,6 +127,7 @@ export function gameAction(s, data, room) {
     s.resets++
     s.last=null
     s.buzz=null
+    s.nutrition=nutritionAt({})
     return
   }
   if(action==='hit'||action==='stand') {

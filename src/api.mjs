@@ -19,7 +19,7 @@ const equal=(a,b)=>{
   return difference===0
 }
 const loginLimit=new Map()
-const validSeat=seat=>typeof seat==='string' && /^(?:(slots|roulette|blackjack|bar)-[0-2]|lounge-0)$/.test(seat)
+const validSeat=seat=>typeof seat==='string' && /^(?:(slots|roulette|blackjack|bar|buffet)-[0-2]|lounge-0)$/.test(seat)
 const seatLifetime=12000
 export async function api(req,db,hosted=false) {
   const url=new URL(req.url)
@@ -192,7 +192,7 @@ export async function api(req,db,hosted=false) {
     return json(await snapshot(await select('SELECT * FROM profiles WHERE id=?',profile.id)))
   }
   if(route==='blackjack-table'){
-    if(!['bet','hit','hold','view'].includes(data.action)) return fail('Ungültiger Spielzug.')
+    if(!['bet','hit','hold','double','split','view'].includes(data.action)) return fail('Ungültiger Spielzug.')
     const command=data.action==='view'?null:data.action
     let chair
     if(command&&!profile.room){
@@ -225,6 +225,8 @@ export async function api(req,db,hosted=false) {
     if((profile.room||state.blackjackRoom)&&data.action==='blackjack') return fail('Setze am Blackjack-Tisch.',409)
     if(data.action==='lounge-start'&&owner.room&&!await select("SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat='lounge-0' AND at>?",
       owner.room,owner.id,Date.now()-seatLifetime)) return fail('Nimm zuerst in der Loge Platz.',409)
+    if(data.action==='buffet'&&owner.room&&!await select("SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat LIKE 'buffet-%' AND at>?",
+      owner.room,owner.id,Date.now()-seatLifetime)) return fail('Nimm zuerst am Buffet Platz.',409)
     const collected=await collectPending(state)
     if(owner.room&&data.action==='roulette'){
       const round=data.rouletteRound??(await advanceRoulette(owner.room,true)).round
@@ -323,7 +325,7 @@ export async function api(req,db,hosted=false) {
       const [,nearby]=await db.batch([upsert,samples])
       return json({motion:nearby.results})
     }
-    const peers=db.prepare(`SELECT p.profile AS id,p.name,p.x,p.z,p.heading,p.moving,p.at,s.seat,p.emote,p.jump,
+    const peers=db.prepare(`SELECT p.profile AS id,p.name,p.x,p.z,p.heading,p.moving,p.at,s.seat,p.emote,p.jump,coalesce(json_extract(pr.state,'$.nutrition.body'),0) AS body,
         CASE WHEN s.seat LIKE 'slots-%' AND json_extract(pr.state,'$.last.game')='slots'
           AND json_extract(pr.state,'$.last.at')>? THEN json_extract(pr.state,'$.last') END AS slotResult
       FROM presence p LEFT JOIN room_seats s ON s.room=p.room AND s.profile=p.profile AND s.at>?

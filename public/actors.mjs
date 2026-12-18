@@ -132,12 +132,12 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     thumb.rotation.z=side*(.58-amount*.34)
     thumb.rotation.x=amount*.79
   }
-  function avatar(x,z,color,other=false,staff=false,variant=null,viewParent=null){
+  function avatar(x,z,color,other=false,staff=false,variant=null,viewParent=null,armsOnly=Boolean(viewParent)){
     const o=group(viewParent??scene,x,0,z)
-    const footShadow=viewParent?null:shade(o,0,.06,1.12,.82)
-    const circle=viewParent?null:tor(o,.34,.012,0,.032,0,other?mint:amber)
+    const footShadow=armsOnly?null:shade(o,0,.06,1.12,.82)
+    const circle=armsOnly?null:tor(o,.34,.012,0,.032,0,other?mint:amber)
     const index=Math.abs(Math.floor(color))%5
-    const human=makeHuman(color,variant??(other&&index%2===0?'guest':'staff'),index,staff,Boolean(viewParent))
+    const human=makeHuman(color,variant??(other&&index%2===0?'guest':'staff'),index,staff,armsOnly)
     const body=group(o,0,0,0), torso=group(body,0,human.hip,0)
     body.add(human.mesh)
     const head=group(torso,...human.head.toArray())
@@ -543,5 +543,5 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     expression(figure,time*1000,.04,-Math.sin(beat*.6)*.18)
     animateSoftTissue(figure.human,time+8,!reduce)
   }
-  return {avatar,firstPerson,pose,expression,dance,privateDance}
+  return {avatar,firstPerson,pose,expression,dance,privateDance,setBody:value=>firstAvatar.human.setBody(value)}
 }

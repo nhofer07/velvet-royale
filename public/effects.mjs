@@ -46,6 +46,26 @@ export function reelStep(ms,lane,from,to){
 
 export const barLayout={x:-7.65,z:6.08,yaw:Math.PI}
 
+export const buffetLayout={x:-2.75,z:6.48}
+export const buffetMenu={
+  salad:{name:'Salat',price:30,food:24},
+  sandwich:{name:'Sandwich',price:50,food:34},
+  pasta:{name:'Pasta',price:75,food:43},
+  cake:{name:'Schokotorte',price:45,food:29},
+  beer:{name:'Bier',price:15,strength:1,seconds:10},
+  wine:{name:'Rotwein',price:35,strength:1.55,seconds:14}
+}
+export const bodyShapeOf=state=>clamp(Number(state.nutrition?.body)||0)
+
+export function nutritionAt(state,now=Date.now()){
+  const saved=state.nutrition
+  const minutes=Math.max(0,now-(saved?.at??now))/60000
+  return {
+    food:Math.max(0,(saved?.food??55)-minutes*3),
+    body:bodyShapeOf(state),at:now
+  }
+}
+
 export const loungeLayout={x:9.38,z:5.88,entrance:1.55}
 export const revueDancers=[
   {name:'Mila',model:'amber',color:0xc65a8a},
@@ -62,9 +82,10 @@ export const seats=Object.fromEntries(
     ['roulette',[-1.18,0,1.18],[-2.43,-2.43,-2.43]],
     ['blackjack',[4.80,6.23,7.66],[-.81,-.63,-.81]],
     ['bar',[-1.37,0,1.37].map(x=>barLayout.x+x),Array(3).fill(barLayout.z-1.07)],
-    ['lounge',[loungeLayout.x],[loungeLayout.z-1.48]]
+    ['lounge',[loungeLayout.x],[loungeLayout.z-1.48]],
+    ['buffet',[buffetLayout.x-.95,buffetLayout.x,buffetLayout.x+.95],Array(3).fill(buffetLayout.z-1.11)]
   ].flatMap(([game,xs,zs])=>xs.map((x,index)=>[
-    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+(game==='bar'||game==='lounge'?-.83:.83)}
+    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+(['bar','lounge','buffet'].includes(game)?-.83:.83)}
   ]))
 )
 
@@ -75,6 +96,10 @@ export const drinks={
 }
 
 export const barCutoff=3
+export function alcoholLevel(buzz,now=Date.now()){
+  const left=(buzz?.until??0)-now
+  return left>0?clamp(buzz.level/barCutoff)*clamp(left/4800):0
+}
 export const barRefusal='Der Barkeeper sagt: Für dich gibt’s vorerst nichts mehr.'
 export const barServiceStopped=(buzz,time)=>Boolean(buzz?.until>time&&buzz.level>=barCutoff)
 

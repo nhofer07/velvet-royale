@@ -30,6 +30,7 @@ function meshGeometry(data){
   geometry.boundingSphere.radius+=.42
   shadeSkin(geometry,data)
   if(data.dancer) softTissueMorphs(geometry,data)
+  else bodyShapeMorph(geometry,data)
   return geometry
 }
 
@@ -64,6 +65,24 @@ function softTissueMorphs(geometry,data){
     geometry.morphAttributes.normal.push(new T.BufferAttribute(normals,3))
     shape.dispose()
   }
+}
+
+function bodyShapeMorph(geometry,data){
+  const {position,skinWeight,skinIndex}=geometry.attributes
+  const hip=data.joints.find(([name])=>name==='root')[2][1]
+  const offsets=new Float32Array(position.count*3)
+  for(let i=0;i<position.count;i++){
+    let torso=0
+    for(let j=0;j<4;j++) if(skinIndex.getComponent(i,j)<4) torso+=skinWeight.getComponent(i,j)
+    const x=position.getX(i), y=position.getY(i), z=position.getZ(i)
+    const volume=Math.exp(-(((y-hip-.105)/.23)**2))*Math.min(1,torso*1.35)
+    const thigh=(1-Math.min(1,torso))*Math.exp(-(((y-hip+.19)/.23)**2))*(Math.abs(x)<.31?1:0)
+    const front=Math.max(0,z+.025)
+    offsets[i*3]=x*(volume*.81+thigh*.43)
+    offsets[i*3+2]=front*(volume*1.16+thigh*.26)+Math.min(0,z)*volume*.32
+  }
+  geometry.morphTargetsRelative=true
+  geometry.morphAttributes.position=[new T.BufferAttribute(offsets,3)]
 }
 
 function shadeSkin(geometry,data){
@@ -155,29 +174,39 @@ function basisForPalm(points,side){
   return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across,long,normal)).invert()
 }
 
-function armGeometry(model){
+const skinGroups=new Set([0,5,7])
+
+function splitGeometry(model,firstPerson){
   const source=model.geometry
-  const geometry=source.clone()
-  const bones=new Set(model.joints.flatMap(([name],index)=>/^(upperarm|lowerarm|wrist|finger)/.test(name)?[index]:[]))
   const {skinIndex,skinWeight,position}=source.attributes
   const arms=new Set()
-  for(let i=0;i<position.count;i++){
-    let weight=0
-    for(let j=0;j<4;j++) if(bones.has(skinIndex.getComponent(i,j))) weight+=skinWeight.getComponent(i,j)
-    if(weight>.55&&Math.abs(position.getX(i))>.165) arms.add(i)
-  }
-  const indices=[]
-  geometry.clearGroups()
-  for(const {start,count,materialIndex} of source.groups){
-    const from=indices.length
-    for(let i=start;i<start+count;i+=3){
-      const a=source.index.getX(i), b=source.index.getX(i+1), c=source.index.getX(i+2)
-      if(arms.has(a)&&arms.has(b)&&arms.has(c)) indices.push(a,b,c)
+  if(firstPerson){
+    const bones=new Set(model.joints.flatMap(([name],index)=>/^(upperarm|lowerarm|wrist|finger)/.test(name)?[index]:[]))
+    for(let i=0;i<position.count;i++){
+      let weight=0
+      for(let j=0;j<4;j++) if(bones.has(skinIndex.getComponent(i,j))) weight+=skinWeight.getComponent(i,j)
+      if(weight>.55&&Math.abs(position.getX(i))>.165) arms.add(i)
     }
-    if(indices.length>from) geometry.addGroup(from,indices.length-from,materialIndex)
   }
-  geometry.setIndex(indices)
-  return geometry
+  return [true,false].map(isSkin=>{
+    const geometry=new T.BufferGeometry()
+    for(const [name,attribute] of Object.entries(source.attributes)) geometry.setAttribute(name,attribute)
+    geometry.morphAttributes=source.morphAttributes
+    geometry.morphTargetsRelative=true
+    geometry.boundingSphere=source.boundingSphere.clone()
+    const indices=[]
+    for(const {start,count,materialIndex} of source.groups){
+      if(skinGroups.has(materialIndex)!==isSkin) continue
+      const from=indices.length
+      for(let i=start;i<start+count;i+=3){
+        const a=source.index.getX(i), b=source.index.getX(i+1), c=source.index.getX(i+2)
+        if(!firstPerson||arms.has(a)&&arms.has(b)&&arms.has(c)) indices.push(a,b,c)
+      }
+      if(indices.length>from) geometry.addGroup(from,indices.length-from,materialIndex)
+    }
+    geometry.setIndex(indices)
+    return geometry
+  })
 }
 
 export function prepareHumans(data){
@@ -198,11 +227,14 @@ export function prepareHumans(data){
       new T.MeshStandardMaterial({color:0x1e1a22,roughness:.42}),
       new T.MeshStandardMaterial({color:staff?0xe0ded6:0xa9bbc5,roughness:.76}),
       new T.MeshStandardMaterial({color:0xc9c4b8,roughness:.47}),
-      new T.MeshStandardMaterial({color:0xe0b383,roughness:.40,metalness:.63,side:T.DoubleSide}),
-      new T.MeshStandardMaterial({color:hair,roughness:.66,metalness:.015,side:T.DoubleSide})
+      new T.MeshStandardMaterial({color:model.dancer?0xe0b383:outfit.clone().multiplyScalar(.69),roughness:.51,metalness:model.dancer?.63:.08,side:T.DoubleSide}),
+      new T.MeshStandardMaterial({color:hair,roughness:.66,metalness:.015,side:T.DoubleSide}),
+      new T.MeshStandardMaterial({color:staff?0xb38952:0x3e354e,roughness:.52,metalness:.38})
     ]
-    if(firstPerson) model.armGeometry??=armGeometry(model)
-    const mesh=new T.SkinnedMesh(firstPerson?model.armGeometry:model.geometry,materials)
+    const [skinGeometry,clothesGeometry]=firstPerson?(model.armGeometry??=splitGeometry(model,true)):(model.layers??=splitGeometry(model,false))
+    const mesh=new T.SkinnedMesh(skinGeometry,materials)
+    const clothing=new T.SkinnedMesh(clothesGeometry,materials)
+    mesh.add(clothing)
     const bones=model.joints.map(([name])=>{const bone=new T.Bone();bone.name=name;return bone})
     const joints={}
     model.joints.forEach(([name,parent],indexInRig)=>{
@@ -217,6 +249,12 @@ export function prepareHumans(data){
     })
     mesh.updateMatrixWorld(true)
     mesh.bind(new T.Skeleton(bones))
+    clothing.bind(mesh.skeleton,mesh.bindMatrix)
+    const setMorph=(index,value)=>{
+      mesh.morphTargetInfluences[index]=value
+      clothing.morphTargetInfluences[index]=value
+    }
+    const setBody=value=>{if(!model.dancer) setMorph(0,value)}
     const {eyes,dispose:disposeHead}=firstPerson?{eyes:[],dispose:()=>{}}:makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
     const {points}=model
     const arms=sideNames.map(side=>{
@@ -244,14 +282,13 @@ export function prepareHumans(data){
       for(const material of materials) material.dispose()
       disposeHead()
     }
-    return {mesh,joints,arms,legs,eyes,dispose,hip:points.spine05.y,head:points.head.clone().sub(points.spine05),
+    return {mesh,joints,arms,legs,eyes,dispose,setMorph,setBody,dancer:model.dancer,hip:points.spine05.y,head:points.head.clone().sub(points.spine05),
       mouth:vector(...model.mouth).sub(points.spine05),ankle:points['foot.L'].y,height:model.height}
   }
 }
 
 export function animateSoftTissue(human,time,enabled){
-  const morphs=human.mesh.morphTargetInfluences
-  if(!morphs||!enabled) return
+  if(!human.dancer||!enabled) return
   const springs=human.softTissue??=[
     {joint:human.joints.spine01,frequency:5.2,damping:.55,offset:0,speed:0},
     {joint:human.joints.root,frequency:4.2,damping:.62,offset:0,speed:0}
@@ -277,7 +314,7 @@ export function animateSoftTissue(human,time,enabled){
       spring.offset=0;spring.speed=0;spring.velocity=0
     }
     spring.y=y;spring.time=time
-    morphs[index]=spring.offset/.035
+    human.setMorph(index,spring.offset/.035)
   }
 }
 

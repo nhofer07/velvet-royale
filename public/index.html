@@ -41,6 +41,10 @@
       <div id="roulette-result" class="table-result" role="status" hidden>
         <strong id="roulette-outcome"></strong><span id="roulette-payout" class="table-payout"></span><small id="roulette-profit" class="table-profit"></small>
       </div>
+      <div id="buffet-vitals" class="buffet-vitals" hidden>
+        <label>Sättigung <meter id="buffet-food" min="0" max="100" low="25" optimum="76"></meter></label>
+        <label>Alkohol <meter id="buffet-alcohol" min="0" max="100" high="68" optimum="0"></meter></label>
+      </div>
       <div id="station-text" role="status"></div>
       <div id="station-actions"></div>
     </div>
@@ -62,6 +66,7 @@
       <button class="station roulette" data-open="roulette"><span class="station-icon">◉</span><span><strong>Roulette</strong><small>Europäisches Roulette</small></span><i>›</i></button>
       <button class="station blackjack" data-open="blackjack"><span class="station-icon">♠</span><span><strong>Blackjack</strong><small>Gegen den Dealer</small></span><i>›</i></button>
       <button class="station bar" data-open="bar"><span class="station-icon">◒</span><span><strong>Velvet Bar</strong><small>Getränke gegen Chips</small></span><i>›</i></button>
+      <button class="station bar" data-open="buffet"><span class="station-icon">◈</span><span><strong>Royale Buffet</strong><small>Speisen und Getränke</small></span><i>›</i></button>
       <button class="station bar" data-open="lounge"><span class="station-icon">✦</span><span><strong>Velvet Loge</strong><small>Buchung an der Revue-Bühne</small></span><i>›</i></button>
     </div>
     <button class="group-tile" id="group-tile"><span class="group-icon">♣</span><span><strong id="group-title">Zusammen spielen</strong><small id="group-caption">Gruppe per Code beitreten</small></span><i>›</i></button>
