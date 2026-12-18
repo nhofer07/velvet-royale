@@ -168,7 +168,7 @@ function basisForPalm(points,side){
   const middle=points['finger3-1.'+side]
   const long=middle.clone().sub(wrist).normalize()
   const across=points['finger2-1.'+side].clone().sub(points['finger5-1.'+side])
-  if(side==='R') across.negate()
+  if(side==='L') across.negate()
   across.addScaledVector(long,-across.dot(long)).normalize()
   const normal=vector().crossVectors(across,long).normalize()
   return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across,long,normal)).invert()
