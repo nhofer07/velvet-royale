@@ -82,7 +82,8 @@ export function gameAction(s, data, room) {
         return 'Sprich eine Tänzerin an der Bühne an, um eine Loge zu buchen.'
       if(visit.started==null){
         visit.started=now
-        visit.until=now+loungeOffers[visit.offer].duration
+        // Honor older reservations at their original duration.
+        visit.until=now+(loungeOffers[visit.offer]?.duration??32000)
       }
       return
     }
