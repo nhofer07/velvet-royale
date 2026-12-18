@@ -849,7 +849,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   player.o.visible=false
   const accentLights=[[-6,-2.3,0xf06abd],[0,-3.85,0xf2a452],[6,-2.2,0x6fd4aa]]
   for(const [x,z,c] of accentLights) lamp(scene,x,2.8,z+.5,c,12,9)
-  for(const [x,z] of [[-9.6,2.5],[9.6,2.5],[-10.15,-5.7],[10.15,-5.7]]){
+  for(const [x,z] of [[-9.6,2.5],[10.28,2.52],[-10.15,-5.7],[10.15,-5.7]]){
     cyl(floor,.31,.35,.5,x,.25,z,base,14)
     tor(floor,.296,.024,x,.51,z,gold)
     const stem=group(floor,x,.49,z)
