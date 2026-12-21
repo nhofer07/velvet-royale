@@ -1,0 +1,1 @@
+ALTER TABLE roulette_tables ADD COLUMN hard_closes INTEGER NOT NULL DEFAULT 0;

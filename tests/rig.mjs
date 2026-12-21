@@ -23,20 +23,113 @@ const tools={group,mesh,mat,glow:mat,white:mat(0xffffff),black:mat(0),brass:mat(
 }
 const actors=createActorRig(tools,scene,camera,false,()=>{},makeHuman)
 for(const [index,dancer] of revueDancers.entries()){
-  const figure=actors.avatar(0,0,dancer.color,false,false,dancer.model)
+  const figure=actors.avatar(7.11,3.34+index*1.38-.35,dancer.color,false,false,dancer.model)
   const {mesh:skin}=figure.human
   const clothing=skin.children.find(child=>child.isSkinnedMesh)
   assert.equal(skin.frustumCulled,false)
   assert.equal(clothing.frustumCulled,false)
+  if(dancer.model==='jade'){
+    assert.equal(skin.layers.mask,0)
+    assert.equal(clothing.layers.mask,0)
+    assert.equal(skin.children.filter(child=>child.isMesh&&!child.isSkinnedMesh).length,2)
+  }
+  assert.ok(skin.geometry.hasAttribute('uv'))
+  assert.ok(skin.material[0].bumpMap.isDataTexture)
+  assert.ok(clothing.material[1].bumpMap.isDataTexture)
   assert.equal(skin.geometry.index.count+clothing.geometry.index.count,models[dancer.model].groups.reduce((a,b)=>a+b,0))
-  const pole=new T.Vector3(0,0,0)
-  for(let frame=0;frame<900;frame++){
+  const pole=new T.Vector3(7.02,0,3.34+index*1.38)
+  let gripFrames=0, dualGripFrames=0
+  const radial=point=>Math.hypot(point.x-pole.x,point.z-pole.z)
+  for(let frame=0;frame<1500;frame++){
     actors.dance(figure,frame/30,pole,.185,index,.034)
     scene.updateMatrixWorld(true)
     skin.skeleton.update()
+    if(frame%90===0){
+      const bounds=new T.Box3()
+      for(let j=0;j<skin.geometry.index.count;j+=132){
+        const id=skin.geometry.index.getX(j)
+        const point=skin.getVertexPosition(id,new T.Vector3())
+        assert.ok(point.toArray().every(Number.isFinite),dancer.name+' '+frame+' vertex '+id)
+        bounds.expandByPoint(skin.localToWorld(point))
+      }
+      assert.ok(bounds.max.y-bounds.min.y>.8 && bounds.max.y<2.4, dancer.name+' collapsed or displaced geometry')
+      assert.ok(bounds.min.distanceTo(pole)<2.5 && bounds.max.distanceTo(pole)<3, dancer.name+' geometry outside stage')
+      if(dancer.model==='jade'){
+        const visible=skin.children.filter(child=>child.isMesh&&!child.isSkinnedMesh)
+        for(const surface of visible){
+          const position=surface.geometry.attributes.position
+          const cpu=new T.Vector3().fromBufferAttribute(position,surface.geometry.index.getX(120))
+          assert.ok(cpu.toArray().every(Number.isFinite))
+          const gpu=skin.getVertexPosition(surface.geometry.index.getX(120),new T.Vector3())
+          assert.ok(cpu.distanceTo(gpu)<.04,'CPU surface drift')
+        }
+      }
+    }
     assert.ok(skin.skeleton.boneMatrices.every(Number.isFinite),dancer.name+' '+frame)
     assert.ok(skin.morphTargetInfluences.every(Number.isFinite),dancer.name+' morph')
     for(const arm of figure.human.arms) assert.ok(arm.wrist.getWorldPosition(new T.Vector3()).toArray().every(Number.isFinite))
+    let gripping=0
+    for(const [h,arm] of figure.human.arms.entries()){
+      if(!(figure.joints[h].fingers.poleContact>=.999)) continue
+      gripping++
+      gripFrames++
+      // Cylinder radius is 34 mm; check the real skinned bone positions
+      // rather than the synthetic IK targets used by the animation.
+      for(const finger of arm.bones.slice(1)){
+        for(const joint of finger.slice(1)){
+          const d=radial(joint.getWorldPosition(new T.Vector3()))
+          assert.ok(d>=.035&&d<=.052,dancer.name+' grip joint '+frame+' radius '+d)
+        }
+      }
+      const thumb=radial(arm.bones[0][2].getWorldPosition(new T.Vector3()))
+      assert.ok(thumb>=.034&&thumb<=.048,dancer.name+' thumb grip '+frame+' radius '+thumb)
+    }
+    if(gripping===2) dualGripFrames++
+
   }
-  console.log('PASS:',dancer.name,'skin and clothing topology; 900 animation frames')
+  assert.ok(gripFrames>800 && dualGripFrames>25,dancer.name+' grip coverage')
+  console.log('PASS:',dancer.name,'skin and clothing topology; 1500 animation frames; '+gripFrames+' gripping hands, '+dualGripFrames+' two-hand frames')
 }
+
+// Exercise movement transitions using the same rig as the escort and remote players.
+const walker=actors.avatar(0,0,0xa14675,true,false,'guest')
+let plantedFrames=0, maxContactError=0
+for(let frame=0;frame<540;frame++){
+  const dt=1/60
+  const moving=frame>=30&&frame<240
+  const yaw=frame<135?0:Math.PI/2
+  if(moving){walker.o.position.x+=Math.sin(yaw)*1.6*dt;walker.o.position.z+=Math.cos(yaw)*1.6*dt}
+  walker.o.position.y=frame>=270&&frame<330?.65*Math.sin((frame-270)/60*Math.PI):0
+  const sitting=frame>=390&&frame<450?Math.min(1,(frame-390)/20):frame>=450?Math.max(0,1-(frame-450)/20):0
+  const previous=walker.gait?.feet.map(f=>f&&{position:f.position.clone(),swing:f.swing})
+  actors.locomotion(walker,moving,yaw,dt,sitting)
+  actors.expression(walker,frame*1000/60)
+  scene.updateMatrixWorld(true)
+  walker.human.mesh.skeleton.update()
+  assert.ok(walker.human.mesh.skeleton.boneMatrices.every(Number.isFinite),'Locomotion frame '+frame)
+  if(moving&&previous){
+    for(const [index,foot] of walker.gait.feet.entries()){
+      if(previous[index]&&!previous[index].swing&&!foot.swing&&!foot.recovering){
+        assert.ok(foot.position.distanceTo(previous[index].position)<1e-8,'Stance contact target moved')
+        const actual=walker.human.legs[index].foot.getWorldPosition(new T.Vector3())
+        maxContactError=Math.max(maxContactError,actual.distanceTo(foot.position))
+        plantedFrames++
+      }
+    }
+  }
+}
+assert.ok(plantedFrames>80)
+assert.ok(maxContactError<.30,'Unreachable stance target: '+maxContactError)
+for(const name of ['clap','wave','cheer','bow','smoke']){
+  for(let time=0;time<2500;time+=40){
+    actors.firstPerson({name,time,lift:1,bow:name==='bow'?.6:0},false,null)
+    scene.updateMatrixWorld(true)
+    const meshes=[]
+    camera.traverse(child=>{if(child.isSkinnedMesh) meshes.push(child)})
+    for(const mesh of meshes){
+      mesh.skeleton.update()
+      assert.ok(mesh.skeleton.boneMatrices.every(Number.isFinite),name+' '+time)
+    }
+  }
+}
+console.log('PASS: walk, turn, jump, sit/stand, stance targets and first-person gesture transforms; planted frames:',plantedFrames,'max contact error:',maxContactError.toFixed(3))

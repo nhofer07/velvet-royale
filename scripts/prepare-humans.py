@@ -176,8 +176,11 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
         if y < sole_height+.008:
             return 3
         if dancer:
-            top = chest-.064 < y < chest+.044 and x < .142
-            bottom = waist-.064 < y < waist+.048 and x < .164
+            # Keep the underlayer inside the visible costume edge.
+            top = chest-.068 < y < chest+.033 and x < .135
+            lower = waist-.173+.068*min(1,x/.127)
+            upper = waist+.024+.038*min(1,x/.142)
+            bottom = lower < y < upper and x < .153
             return 1 if top or bottom else 0
         if y < coat_floor:
             return 2
@@ -211,10 +214,13 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
 
     pos, links, blend = [], [], []
 
-    def append_vertex(position, vertex, force_head=False):
+    def append_vertex(position, vertex, force_head=False, garment_bones=None):
         index = len(pos)//3
         pos.extend(round(value*10000) for value in position)
         ranking = [(idx['head'],1)] if force_head else (influence[vertex].most_common(4) or [(idx['head'] if position[1]>face_zone else 0,1)])
+        if garment_bones:
+            allowed = [(bone, weight) for bone, weight in influence[vertex].most_common() if bone in garment_bones][:4]
+            ranking = allowed or [(idx['spine02'],1)]
         total = sum(weight for _, weight in ranking)
         scaled = [round(weight/total*255) for _, weight in ranking]
         scaled[0] += 255-sum(scaled)
@@ -262,7 +268,7 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
 
     sample = surface_sampler(vertices,faces)
 
-    def mesh_shell(low,high,center,padding,group,hair=False):
+    def mesh_shell(low,high,center,padding,group,hair=False,garment_bones=None):
         steps, rows = (48,19) if hair else (56,16)
         sections = contour_sections(sample,low,high,center,steps,rows,padding,hair)
         start = len(pos)//3
@@ -274,7 +280,7 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
                     if i==rows-1:
                         y=height+.010
                         radius=.001
-                append_vertex((math.sin(angle)*radius,y,center+math.cos(angle)*radius),original,hair)
+                append_vertex((math.sin(angle)*radius,y,center+math.cos(angle)*radius),original,hair,garment_bones)
                 if i:
                     a = start+(i-1)*steps+j
                     b = start+(i-1)*steps+(j+1)%steps
@@ -286,8 +292,18 @@ def make_variant(base, faces, folder, target, height, rig, weights, dancer):
     mesh_shell(lambda a:height-(fringe+.100*((1-math.cos(a))/2)**.80+.021*math.sin(a)+.007*math.sin(3*a)),
         lambda _a:height-.006,head_z,.0063,7,True)
     if dancer:
-        mesh_shell(lambda a:chest-.087+.008*math.cos(a),lambda a:chest+.070+.021*math.cos(2*a),.035,.010,1)
-        mesh_shell(lambda a:waist-.070-.024*(1-abs(math.sin(a))),lambda a:waist+.066,.018,.010,1)
+        # Keep the strapless top on the torso during arm lifts.
+        torso_bones={idx[name] for name in BODY_BONES[:4]}
+        def bra_high(a):
+            front=max(0.,math.cos(a))
+            cup=max(0., math.cos(2*(abs(math.sin(a))-.52)))
+            return chest+.047+front*(.041*cup-.018*math.exp(-(math.sin(a)/.18)**2))
+        mesh_shell(lambda a:chest-.085+.009*math.cos(a),bra_high,.035,.015,1,garment_bones=torso_bones)
+        def brief_low(a):
+            return waist-.112+.030*abs(math.sin(a))**2
+        def brief_high(a):
+            return waist+.033+.061*abs(math.sin(a))**2
+        mesh_shell(brief_low,brief_high,.018,.015,1,garment_bones=torso_bones | {idx['upperleg01.L'],idx['upperleg01.R']})
 
     else:
         mesh_shell(lambda a:coat_floor-.023+.014*math.cos(a),

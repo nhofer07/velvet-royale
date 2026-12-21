@@ -13,6 +13,31 @@ function decode(text,Type){
   return new Type(Uint8Array.from(atob(text),character=>character.charCodeAt(0)).buffer)
 }
 
+// Small deterministic surface maps, generated once and shared by all characters.
+const surfaceTextures={}
+function surfaceTexture(kind){
+  if(surfaceTextures[kind]) return surfaceTextures[kind]
+  const size=128, pixels=new Uint8Array(size*size*4)
+  let seed=kind==='skin'?9847:kind==='fabric'?7231:3109
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    const noise=(seed>>>24)/255-.5
+    let relief=128+noise*36
+    if(kind==='fabric') relief=128+Math.sin(x*Math.PI/2)*15+Math.sin(y*Math.PI/2)*15+noise*16
+    if(kind==='hair') relief=128+Math.cos(x*Math.PI/3)*36+noise*11
+    const i=(y*size+x)*4
+    pixels.set([relief,relief,relief,255],i)
+  }
+  const map=new T.DataTexture(pixels,size,size,T.RGBAFormat)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.generateMipmaps=true
+  map.repeat.set(kind==='hair'?5:8,kind==='hair'?2:8)
+  map.needsUpdate=true
+  return surfaceTextures[kind]=map
+}
+
 function meshGeometry(data){
   const geometry=new T.BufferGeometry()
   const raw=decode(data.vertex,Int16Array)
@@ -26,6 +51,14 @@ function meshGeometry(data){
     start+=count
   })
   geometry.computeVertexNormals()
+  const position=geometry.getAttribute('position')
+  const uv=new Float32Array(position.count*2)
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+    uv[i*2]=x*1.65+z*.8+.5
+    uv[i*2+1]=y*1.6
+  }
+  geometry.setAttribute('uv',new T.BufferAttribute(uv,2))
   geometry.computeBoundingSphere()
   geometry.boundingSphere.radius+=.42
   shadeSkin(geometry,data)
@@ -94,9 +127,12 @@ function shadeSkin(geometry,data){
     const lip=Math.exp(-((x-mx)**2/.00045+(y-my)**2/.000038+(z-mz)**2/.00018))
     const cheek=Math.exp(-((Math.abs(x)-.046)**2/.0010+(y-my-.050)**2/.00035+(z-mz+.027)**2/.0009))
     const shadow=Math.exp(-((z-.035)**2/.005+(y-my+.02)**2/.011))
-    colors[i*3]=1-lip*.13-shadow*.039
-    colors[i*3+1]=1-lip*.47-cheek*.10-shadow*.063
-    colors[i*3+2]=1-lip*.31-cheek*.04-shadow*.054
+    const toneVariation=.006*Math.sin(53*x+27*z)*Math.cos(45*y-12*z)
+    const face=Math.exp(-((y-my-.05)**2/.005+((z-mz+.014)**2/.011)))
+    const chinShade=Math.exp(-((y-my+.048)**2/.0005+(z-mz)**2/.0014))
+    colors[i*3]=1-lip*.13-shadow*.039+toneVariation*.5
+    colors[i*3+1]=1-lip*.47-cheek*.10-shadow*.063+toneVariation-face*.012-chinShade*.019
+    colors[i*3+2]=1-lip*.31-cheek*.04-shadow*.054+toneVariation*.65-chinShade*.015
   }
   geometry.setAttribute('color',new T.BufferAttribute(colors,3))
 }
@@ -106,7 +142,7 @@ function makeHeadDecor(anchor,model,index,dancer,material,irisColor){
   const decoration=new T.Group()
   decoration.position.copy(bonePosition).negate()
   anchor.add(decoration)
-  const hairMaterial=new T.MeshStandardMaterial({color:material,roughness:.65,metalness:.015,side:T.DoubleSide})
+  const hairMaterial=new T.MeshStandardMaterial({color:material,roughness:.58,metalness:.015,bumpMap:surfaceTexture('hair'),bumpScale:.0018,side:T.DoubleSide})
   const sphere=new T.SphereGeometry(1,20,12)
   const addOval=(parent,material,x,y,z,w,h,d)=>{
     const part=new T.Mesh(sphere,material)
@@ -221,14 +257,14 @@ export function prepareHumans(data){
     const fabric=new T.Color(staff?0x111f2a:0x172239)
     const outfit=model.dancer?new T.Color(color).lerp(new T.Color(0x353643),.06):fabric.clone().lerp(new T.Color(color),staff?.19:.24)
     const materials=[
-      new T.MeshStandardMaterial({color:skin,roughness:.64,vertexColors:true}),
-      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.32:.82,metalness:model.dancer?.18:.02,side:model.dancer?T.DoubleSide:T.FrontSide}),
+      new T.MeshStandardMaterial({color:skin,roughness:.68,vertexColors:true,bumpMap:surfaceTexture('skin'),bumpScale:.00052}),
+      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.43:.82,metalness:model.dancer?.07:.02,bumpMap:surfaceTexture('fabric'),bumpScale:model.dancer?.00045:.0011,side:model.dancer?T.DoubleSide:T.FrontSide}),
       new T.MeshStandardMaterial({color:0x27252d,roughness:.87}),
       new T.MeshStandardMaterial({color:0x1e1a22,roughness:.42}),
       new T.MeshStandardMaterial({color:staff?0xe0ded6:0xa9bbc5,roughness:.76}),
       new T.MeshStandardMaterial({color:0xc9c4b8,roughness:.47}),
-      new T.MeshStandardMaterial({color:model.dancer?0xe0b383:outfit.clone().multiplyScalar(.69),roughness:.51,metalness:model.dancer?.63:.08,side:T.DoubleSide}),
-      new T.MeshStandardMaterial({color:hair,roughness:.66,metalness:.015,side:T.DoubleSide}),
+      new T.MeshStandardMaterial({color:model.dancer?0xe0b383:outfit.clone().multiplyScalar(.69),roughness:.55,metalness:model.dancer?.36:.08,side:T.DoubleSide}),
+      new T.MeshStandardMaterial({color:hair,roughness:.57,metalness:.015,bumpMap:surfaceTexture('hair'),bumpScale:.0014,side:T.DoubleSide}),
       new T.MeshStandardMaterial({color:staff?0xb38952:0x3e354e,roughness:.52,metalness:.38})
     ]
     const [skinGeometry,clothesGeometry]=firstPerson?(model.armGeometry??=splitGeometry(model,true)):(model.layers??=splitGeometry(model,false))
@@ -253,6 +289,57 @@ export function prepareHumans(data){
     mesh.updateMatrixWorld(true)
     mesh.bind(new T.Skeleton(bones))
     clothing.bind(mesh.skeleton,mesh.bindMatrix)
+    // Juna's body can disappear on some WebGL implementations while the
+    // bone-attached hair remains visible. Keep her existing skin weights,
+    // pose, and separate garments but bake those two surfaces on the CPU.
+    // The usual GPU skinning path remains unchanged for other avatars.
+    let updateCpuSkin=null
+    let disposeCpuSkin=()=>{}
+    if(variant==='jade'&&!firstPerson){
+      const full=model.geometry
+      const baked=new T.BufferGeometry()
+      const positions=full.attributes.position.clone()
+      positions.setUsage(T.DynamicDrawUsage)
+      baked.setAttribute('position',positions)
+      baked.setIndex(full.index)
+      baked.computeVertexNormals()
+      const normals=baked.attributes.normal
+      normals.setUsage(T.DynamicDrawUsage)
+      const surfaces=[skinGeometry,clothesGeometry].map(source=>{
+        const geometry=new T.BufferGeometry()
+        geometry.setAttribute('position',positions)
+        geometry.setAttribute('normal',normals)
+        for(const name of ['uv','color']) geometry.setAttribute(name,source.attributes[name])
+        geometry.setIndex(source.index)
+        for(const {start,count,materialIndex} of source.groups) geometry.addGroup(start,count,materialIndex)
+        const surface=new T.Mesh(geometry,materials)
+        surface.frustumCulled=false
+        mesh.add(surface)
+        return surface
+      })
+      // Layers affect the individual draw call, not its attached children.
+      mesh.layers.disable(0)
+      clothing.layers.disable(0)
+      const point=vector()
+      let lastUpdate=-Infinity
+      updateCpuSkin=(time,force=false)=>{
+        if(!force&&time>=lastUpdate&&time-lastUpdate<1000/30-1) return
+        lastUpdate=time
+        mesh.updateWorldMatrix(true,true)
+        mesh.updateMatrixWorld(true)
+        mesh.skeleton.update()
+        for(let i=0;i<positions.count;i++){
+          mesh.getVertexPosition(i,point)
+          positions.setXYZ(i,point.x,point.y,point.z)
+        }
+        positions.needsUpdate=true
+        baked.computeVertexNormals()
+      }
+      disposeCpuSkin=()=>{
+        for(const surface of surfaces) surface.geometry.dispose()
+        baked.dispose()
+      }
+    }
     const setMorph=(index,value)=>{
       mesh.morphTargetInfluences[index]=value
       clothing.morphTargetInfluences[index]=value
@@ -264,6 +351,7 @@ export function prepareHumans(data){
       const upper=joints['upperarm01.'+side], lower=joints['lowerarm01.'+side], wrist=joints['wrist.'+side]
       const palmRest=basisForPalm(points,side)
       const flexAxis=vector(1,0,0).applyQuaternion(palmRest.clone().invert())
+      const oppositionAxis=vector(0,0,1).applyQuaternion(palmRest.clone().invert())
       const bones=Array.from({length:5},(_,finger)=>Array.from({length:3},(_,joint)=>joints['finger'+(finger+1)+'-'+(joint+1)+'.'+side]))
       return {
         upper,lower,wrist,bones,
@@ -271,7 +359,7 @@ export function prepareHumans(data){
         upperLength:lower.position.length(),lowerLength:wrist.position.length(),
         upperRest:new T.Quaternion().setFromUnitVectors(lower.position.clone().normalize(),down),
         lowerRest:new T.Quaternion().setFromUnitVectors(wrist.position.clone().normalize(),down),
-        palmRest,flexAxis
+        palmRest,flexAxis,oppositionAxis,side
       }
     })
     const legs=sideNames.map(side=>{
@@ -281,11 +369,12 @@ export function prepareHumans(data){
         lowerRest:new T.Quaternion().setFromUnitVectors(foot.position.clone().normalize(),down)}
     })
     const dispose=()=>{
+      disposeCpuSkin()
       mesh.skeleton.dispose()
       for(const material of materials) material.dispose()
       disposeHead()
     }
-    return {mesh,joints,arms,legs,eyes,dispose,setMorph,setBody,dancer:model.dancer,hip:points.spine05.y,head:points.head.clone().sub(points.spine05),
+    return {mesh,joints,arms,legs,eyes,dispose,setMorph,setBody,updateCpuSkin,dancer:model.dancer,hip:points.spine05.y,hipDepth:points.spine05.z,head:points.head.clone().sub(points.spine05),
       mouth:vector(...model.mouth).sub(points.spine05),ankle:points['foot.L'].y,height:model.height}
   }
 }
@@ -341,8 +430,16 @@ export function articulateHuman(figure){
       const tip=digit===0?bend:fingers.fingers[digit-1].tip.rotation.x
       for(const [joint,bone] of finger.entries()){
         if(fingers.poleCurl!==undefined){
-          const curl=fingers.poleCurl*(digit===0?.60:1)*(joint===0?.86:joint===1?1.19:.64)
+          // Calibrated against the pole in the hand's anatomical palm frame.
+          // Each digit wraps according to its own length, and the thumb
+          // actively opposes the other fingers instead of curling in parallel.
+          const closure=fingers.poleCurl
+          const gripAngles=[[0,1.28,.65],[0,.20,1.02],[0,.40,1.04],[0,.20,1.02],[1.35,.35,.72]]
+          const curl=gripAngles[digit][joint]*closure
           bone.quaternion.setFromAxisAngle(rig.flexAxis,curl)
+          if(digit===0&&joint===0){
+            bone.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(rig.oppositionAxis,(rig.side==='L'?-1:1)*closure))
+          }
         }else{
           const curl=(joint===0?bend:tip*.82)*(digit===0?.73:1)
           bone.quaternion.setFromAxisAngle(rig.flexAxis,curl)

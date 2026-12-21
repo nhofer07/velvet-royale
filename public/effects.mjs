@@ -74,7 +74,7 @@ export const revueDancers=[
 ]
 export const loungeOffers={
   dance:{label:'Privater Tanz',price:250,duration:26000},
-  company:{label:'Exklusive Cabaret-Show',price:350,duration:32000}
+  company:{label:'Spezielle Dienste',price:350,duration:32000}
 }
 
 export const seats=Object.fromEntries(

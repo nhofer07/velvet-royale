@@ -36,6 +36,13 @@
       "when": 1797519000000,
       "tag": "0004_roulette_rounds",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797670000000,
+      "tag": "0005_roulette_quiet_period",
+      "breakpoints": true
     }
   ]
 }

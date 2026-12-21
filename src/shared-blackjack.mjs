@@ -119,7 +119,9 @@ export async function sharedBlackjack(db,room,actor=null,action=null,input={}){
       }
     }
     changed=tickBlackjack(next,now)||changed
-    if(action==='bet'){
+    if(action==='bet'&&oldPhase!=='settled'&&next?.phase==='settled'){
+      error='Die Auszahlung ist abgeschlossen. Lege deinen Einsatz für die nächste Runde.'
+    }else if(action==='bet'){
       const chips=Array.isArray(input.bets)?input.bets:[input.bet]
       if(!chips.length||chips.length>32||chips.some(chip=>!blackjackDenominations.includes(chip))) error='Wähle einen gültigen Einsatz.'
       else if(next&&next.phase!=='settled'&&next.phase!=='betting') error='Setzschluss. Warte auf die nächste Runde.'

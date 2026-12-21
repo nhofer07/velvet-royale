@@ -97,20 +97,20 @@ export async function api(req,db,hosted=false) {
   }
   async function advanceRoulette(code,create=false){
     const now=Date.now()
-    if(create) await run('INSERT OR IGNORE INTO roulette_tables(room,round,closes) VALUES(?,1,?)',code,now+roundMs)
+    if(create) await run('INSERT OR IGNORE INTO roulette_tables(room,round,closes,hard_closes) VALUES(?,1,?,?)',code,now+roundMs,now+roundMs)
     const current=await select('SELECT * FROM roulette_tables WHERE room=?',code)
     if(!current) return null
     if(current.spin_at!==null){
       if(now<current.spin_at+wheelMs) return current
-      await run(`UPDATE roulette_tables SET last_round=round,last_spin_at=spin_at,round=round+1,closes=?,spin_at=NULL
-        WHERE room=? AND round=? AND spin_at=?`,now+roundMs,code,current.round,current.spin_at)
+      await run(`UPDATE roulette_tables SET last_round=round,last_spin_at=spin_at,round=round+1,closes=?,hard_closes=?,spin_at=NULL
+        WHERE room=? AND round=? AND spin_at=?`,now+roundMs,now+roundMs,code,current.round,current.spin_at)
     }else{
       await run(`UPDATE roulette_tables SET spin_at=closes
         WHERE room=? AND round=? AND spin_at IS NULL AND closes<=?
         AND EXISTS (SELECT 1 FROM profiles p WHERE json_extract(p.state,'$.pending.room')=?
           AND json_extract(p.state,'$.pending.round')=?)`,code,current.round,now,code,current.round)
-      if(current.closes<=now) await run('UPDATE roulette_tables SET closes=? WHERE room=? AND round=? AND spin_at IS NULL',
-        now+roundMs,code,current.round)
+      if(current.closes<=now) await run('UPDATE roulette_tables SET closes=?,hard_closes=? WHERE room=? AND round=? AND spin_at IS NULL',
+        now+roundMs,now+roundMs,code,current.round)
     }
     return await select('SELECT * FROM roulette_tables WHERE room=?',code)
   }
@@ -170,15 +170,15 @@ export async function api(req,db,hosted=false) {
       AND (room IS NULL OR EXISTS (SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat LIKE 'roulette-%' AND at>?))`,
       JSON.stringify(state),owner.id,owner.version,owner.room,code,table.round,now,code,owner.id,now-seatLifetime)
     if(!result.meta.changes) return fail('Der Tisch wurde aktualisiert. Prüfe deinen Einsatz erneut.',409)
-    // Once every currently occupied seat has a wager, all clients share the same two-second deadline.
-    if(bets.length){
-      await run(`UPDATE roulette_tables SET closes=min(closes,?)
-        WHERE room=? AND round=? AND spin_at IS NULL AND closes>?
-          AND NOT EXISTS (SELECT 1 FROM room_seats s JOIN profiles p ON p.id=s.profile
+    // Every change restarts the quiet period, but cannot extend the original
+    // betting window. Removing the last chip restores the normal deadline.
+    await run(`UPDATE roulette_tables SET hard_closes=coalesce(nullif(hard_closes,0),closes), closes=CASE WHEN ? AND NOT EXISTS (
+          SELECT 1 FROM room_seats s JOIN profiles p ON p.id=s.profile
             WHERE s.room=? AND s.seat LIKE 'roulette-%' AND s.at>?
-              AND (json_extract(p.state,'$.pending.room') IS NOT ? OR json_extract(p.state,'$.pending.round') IS NOT ?))`,
-        now+2000,code,table.round,now,code,now-seatLifetime,code,table.round)
-    }
+              AND (json_extract(p.state,'$.pending.room') IS NOT ? OR json_extract(p.state,'$.pending.round') IS NOT ?))
+        THEN min(coalesce(nullif(hard_closes,0),closes),?) ELSE coalesce(nullif(hard_closes,0),closes) END
+        WHERE room=? AND round=? AND spin_at IS NULL AND closes>?`,
+      Number(bets.length>0),code,now-seatLifetime,code,table.round,now+2000,code,table.round,now)
     const fresh=await select('SELECT * FROM profiles WHERE id=?',owner.id)
     return json(await roulettePacket(fresh,await advanceRoulette(code),data.tableRound))
   }

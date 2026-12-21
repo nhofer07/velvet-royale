@@ -101,7 +101,7 @@ function sync(data){
   if(data.rouletteWindow) rouletteWindow=data.rouletteWindow
   if('blackjackTable' in data) {
     const next=data.blackjackTable
-    if(next?.version!==blackjackTable?.version||next?.id!==blackjackTable?.id||next?.phase==='settled'){
+    if(next?.version!==blackjackTable?.version||next?.id!==blackjackTable?.id){
       blackjackTable=next
       if(next?.phase==='betting'&&next.id!==announcedRound&&seats[seat]?.game==='blackjack'){
         announcedRound=next.id
@@ -395,8 +395,12 @@ function drawPeople(){
   const target=$('people')
   if(target) target.innerHTML=[profile?.name?profile.name+' (du)':'Du',...players.map(p=>p.name)].map(n=>`<span class="person">${esc(n)}</span>`).join('')
 }
+function canReset(){
+  return state.chips<10&&!state.hand&&!state.pending&&!state.pendingSlot&&!state.blackjackRoom
+    &&!state.freeVault?.remaining&&!running('slots')&&!running('roulette')
+}
 function resetButton(){
-  return state.chips<10&&!state.hand&&!state.pending&&!state.pendingSlot?'<button class="gold-button reset-button" data-action="reset">Neustart mit 1.000 Chips</button>':''
+  return canReset()?'<button class="gold-button reset-button" data-action="reset">Neustart mit 1.000 Chips</button>':''
 }
 const resultText=r=>r.free&&r.net===0?'Kein Gewinn':r.net>0?`+${num.format(r.net)} Chips Gewinn`:r.net<0?`−${num.format(-r.net)} Chips`:'Einsatz zurück'
 const payoutText=r=>r?.payout>0?`${num.format(r.payout)} Chips ausgezahlt · ${resultText(r)}`:r?.net<0?`0 Chips ausgezahlt · ${resultText(r)}`:r?resultText(r):''
@@ -458,10 +462,10 @@ function drawGame(){
     ${seat?'<button class="text-button" data-action="stand-seat">Aufstehen (E)</button>':''}`)
   updateCountdown()
 }
-function sharedBlackjackMode(){return Boolean((room||seats[seat]?.game==='blackjack')&&!state.hand)}
+function sharedBlackjackMode(){return Boolean((room||seats[seat]?.game==='blackjack'||blackjackTable?.phase==='settled')&&!state.hand)}
 function updateBlackjackView(){
   const shared=sharedBlackjackMode()
-  world?.showSharedBlackjack(shared?blackjackTable:null,shared,Date.now()+nowOffset)
+  world?.showSharedBlackjack(shared?blackjackTable:null,shared,Date.now()+nowOffset,state.chips)
   if(!shared) world?.showBlackjack(state.hand,state.last)
 }
 function blackjackDisplay(){
@@ -479,8 +483,17 @@ function blackjackDisplay(){
   const display={total:own?.total,dealer:table.dealerTotal??(table.dealer?.length?cardTotal(table.dealer):null)}
   if(table.phase==='betting')
     return {...display,status:own?`${num.format(own.bet)} Chips gesetzt · Weitere Chips auf deinen Einsatzkreis`:`Chip ${num.format(bet)} · Klicke auf deinen Einsatzkreis.`}
-  if(table.phase==='turn')
-    return {...display,status:turn?.id===profile?.id?'Du bist dran · Ziehen oder Halten':`${turn?.name??'Mitspieler'} ist dran.`}
+  if(table.phase==='turn'){
+    if(turn?.id!==profile?.id) return {...display,status:`${turn?.name??'Mitspieler'} ist dran.`}
+    const hand=own.hands?.[own.activeHand]
+    const actions=['Ziehen','Halten']
+    if(state.chips>=(hand?.bet??own.bet)){
+      if(own.canDouble) actions.push('Verdoppeln')
+      if(own.canSplit) actions.push('Teilen')
+    }
+    const heading=hand?`Hand ${own.activeHand+1} von ${own.hands.length}`:'Du bist dran'
+    return {...display,status:`${heading} · ${actions.join(' / ')}`}
+  }
   if(table.phase==='dealer') return {...display,status:'Der Dealer spielt seine Hand.'}
   return {...display,result:own,status:'Nächste Runde · Chip auf deinen Einsatzkreis legen.'}
 }
@@ -512,7 +525,7 @@ function paintBlackjackScore(display){
       if($(id).textContent!==label) $(id).textContent=label
     }
   }
-  paintTableResult('blackjack',outcome,own===21&&(outcome?.cards??outcome?.player)?.length===2)
+  paintTableResult('blackjack',outcome,own===21&&!outcome?.hands?.length&&!outcome?.split&&(outcome?.cards??outcome?.player)?.length===2)
 }
 function roulettePhase(){
   const time=Date.now()+nowOffset
@@ -573,8 +586,8 @@ function drawRevue(){
   if(!dancer) return
   modal(dancer.name,'VELVET REVUE',`<p class="desc">Wenn du möchtest, zeige ich dir meine private Loge. Was darf es sein?</p>
     <div class="drink-menu">${Object.entries(loungeOffers).map(([id,offer])=>
-      `<button class="second-button" data-action="lounge-book" value="${id}" ${offer.price>state.chips?'disabled':''}>
-        <span>${offer.label}</span><strong>${offer.price} Chips</strong></button>`).join('')}</div>`)
+      `<button class="second-button" data-action="lounge-book" value="${id}" ${id==='company'?'title="Exklusive Cabaret-Show in der privaten Loge"':''} ${offer.price>state.chips?'disabled':''}>
+        <span>${offer.label}</span><strong>${offer.price} Chips</strong></button>`).join('')}</div><p class="desc">Spezielle Dienste: exklusive Cabaret-Show in der privaten Loge.</p>`)
 }
 function beginEscort(index){
   dismiss()
@@ -613,10 +626,21 @@ function physicalHUD(){
   paintTableResult('roulette',game==='roulette'?rouletteOutcome():null)
   const hud=$('station-hud'), speaker=$('station-speaker'), status=$('station-text'), actions=$('station-actions')
   hud.hidden=false
+  hud.dataset.game=game
   $('buffet-vitals').hidden=game!=='buffet'
   if(game==='buffet') paintBuffetVitals()
   speaker.textContent=game==='bar'?'Barkeeper':game==='slots'?slotTitle():names[game]
   status.classList.toggle('error',Boolean(err))
+  const bonus=$('slot-bonus')
+  const free=displayFreeSpins()
+  const award=!busyRoll&&result?.variant==='vault'?result.awarded??0:0
+  bonus.hidden=game!=='slots'||seat!=='slots-2'||cabinetGame!=='vault'||cabinetMode!=='game'||!(free||award)
+  if(!bonus.hidden){
+    const label=busyRoll?'Freispiel läuft':award?`+${award} Freispiele gewonnen`:'Freispiele verfügbar'
+    if($('slot-bonus-count').textContent!==String(free)) $('slot-bonus-count').textContent=free
+    if($('slot-bonus-label').textContent!==label) $('slot-bonus-label').textContent=label
+    bonus.dataset.awarded=String(award>0)
+  }
   let text='',buttons=''
   if(game==='bar'){
     barLockedUI=barServiceStopped(state.buzz,Date.now()+nowOffset)
@@ -643,9 +667,7 @@ function physicalHUD(){
       if(cabinetMode==='menu') text='Wähle ein Spiel auf dem Bildschirm des Automaten.'
       else if(cabinetMode==='info') text='INFO schließt die Gewinntabelle.'
       else if(busyRoll) text='Die Walzen drehen …'
-      else text=own?`${payoutText(own)}${own.awarded?' · '+own.awarded+' Freispiele gewonnen':''}`:`${spec.label} · SPIELE wechselt den Slot`
-      const free=freeSpins()
-      if(free&&cabinetMode==='game'&&!busyRoll) text+=` · ${free} Freispiele verfügbar`
+      else text=own?payoutText(own):`${spec.label} · SPIELE wechselt den Slot`
     }else{
       const own=result&&!result.variant?result:null
       text=busyRoll?'Die Walzen drehen …':own?payoutText(own):'Klick auf den Hebel, um zu spielen.'
@@ -654,7 +676,7 @@ function physicalHUD(){
   }
   if(blackjack){
     text=blackjack.status
-    if(state.chips<10&&!state.hand&&!state.pending&&!state.pendingSlot&&!state.blackjackRoom) buttons='<button data-station="reset">Neustart mit 1.000 Chips</button>'
+    if(canReset()) buttons='<button data-station="reset">Neustart mit 1.000 Chips</button>'
   }
   if(game==='roulette'){
     const amount=wagered(rouletteBets())
@@ -662,9 +684,9 @@ function physicalHUD(){
     text=busyRoll?'Die Kugel rollt …':amount?`${num.format(amount)} Chips auf dem Filz`:
       resultLine||`Chip ${num.format(bet)} · Klicke auf ein beschriftetes Feld`
     buttons=`<button data-station="undo"${amount&&canWager()?'':' disabled'}>Letzten Chip zurücknehmen</button>`
-    if(state.chips<10&&!state.pending&&!amount&&!running('roulette')&&!roulettePhase().locked) buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
+    if(canReset()&&!amount&&!roulettePhase().locked) buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
   }
-  if((game==='bar'||game==='slots'||game==='buffet')&&state.chips<10&&!state.hand&&!state.pending&&!state.pendingSlot&&!state.freeVault?.remaining)
+  if((game==='bar'||game==='slots'||game==='buffet')&&canReset())
     buttons+='<button data-station="reset">Neustart mit 1.000 Chips</button>'
   const next=game==='bar'&&barLockedUI?barRefusal:err||info||text
   status.hidden=!next
@@ -689,11 +711,12 @@ function selectChip(value){
   paint()
 }
 const freeSpins=()=>seat==='slots-2'&&cabinetGame==='vault'?state.freeVault?.remaining??0:0
+const displayFreeSpins=()=>running('slots')&&slotsView?.variant==='vault'?slotsView.freeBefore:freeSpins()
 const slotTitle=()=>seat==='slots-2'?cabinetMode==='menu'?'Spielauswahl':cabinetGames[cabinetGame].title:'Royale Slots'
 function updateCabinet(){
   const result=state.last?.game==='slots'?state.last:null
   world?.setCabinet(cabinetGame,cabinetMode,result)
-  world?.setCabinetBet(bet,freeSpins()>0)
+  world?.setCabinetBet(bet,displayFreeSpins())
 }
 function cabinetControl(action){
   if(busy||running('slots')) return
@@ -725,7 +748,7 @@ function paint(){
       world?.setChip(bet)
     }
     if(world&&seat){
-      if(seat==='slots-2') world.setCabinetBet(bet,freeSpins()>0)
+      if(seat==='slots-2') world.setCabinetBet(bet,displayFreeSpins())
       physicalHUD()
     }else drawGame()
   }
@@ -827,7 +850,7 @@ function play(game,action='play',choice){
       variant:game==='slots'&&seat==='slots-2'?cabinetGame:undefined})
     if(game==='slots'&&action==='play'){
       const reels=packet.state.last.reels
-      slotsView={from:oldReels.map(v=>symbols.indexOf(v)),result:reels.map(v=>symbols.indexOf(v)),payout:packet.state.last.payout,started:now()-(reduce?reelMs:0)}
+      slotsView={variant:packet.state.last.variant,freeBefore:freeSpins(),from:oldReels.map(v=>symbols.indexOf(v)),result:reels.map(v=>symbols.indexOf(v)),payout:packet.state.last.payout,started:now()-(reduce?reelMs:0)}
       world?.spinSlots(packet.state.last)
     }
     if(game==='blackjack'&&action==='play'&&seat) world?.blackjackChip(bet)
@@ -900,7 +923,11 @@ function rouletteOutcome(){
     last.room===(room??'solo:'+profile?.id)&&last.tableRound===tableRound?last:null
 }
 function drawRouletteChips(){
-  if(seats[seat]?.game==='roulette') world?.rouletteChips(rouletteBets())
+  if(seats[seat]?.game!=='roulette') return
+  const last=state.last
+  const settled=running('roulette')&&last?.game==='roulette'&&
+    last.room===(room??'solo:'+profile?.id)&&last.tableRound===tableRound
+  world?.rouletteChips(settled?last.bets??rouletteBets():rouletteBets())
 }
 function queueRoulette(move){
   if(!canWager()){

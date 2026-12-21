@@ -79,6 +79,11 @@ dialog{position:fixed;max-height:calc(100dvh - 28px);width:min(94vw,540px);paddi
   border-top:1px solid #665344;
   background:linear-gradient(180deg,#24212b,#1a1822);
 }
+#station-hud[data-game="blackjack"] {min-height:145px;align-content:center}
+#slot-bonus {display:flex;align-items:center;gap:8px;padding:4px 12px;border:1px solid #b68b53;border-radius:8px;background:#30243c;color:#ffe7b0;font-size:13px;font-weight:750}
+#slot-bonus[hidden] {display:none}
+#slot-bonus-count {font-size:20px;font-variant-numeric:tabular-nums}
+#slot-bonus[data-awarded="true"] {background:#503648;border-color:#f3be77}
 .station-heading {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px 12px}
 #station-speaker {color:var(--gold);font:750 11px var(--sans);letter-spacing:.14em;text-transform:uppercase}
 #station-timer {padding:4px 9px;border:1px solid #886d52;border-radius:5px;background:#1a1821;color:#ffe0ae;font-size:12px;font-weight:750;font-variant-numeric:tabular-nums}

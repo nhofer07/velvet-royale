@@ -58,7 +58,7 @@ const roulette = (s, bets, number) => {
   const color = number===0 ? 'zero' : reds.has(number) ? 'red' : 'black'
   const bet=bets.reduce((total,row)=>total+row.bet,0)
   const payout=bets.reduce((total,row)=>total+row.bet*rouletteMultiplier(row.choice,number),0)
-  finish(s,'roulette',bet,payout,{number,color})
+  finish(s,'roulette',bet,payout,{number,color,bets})
 }
 export async function collect(s,resolved=false) {
   if(!s.pending || (s.pending.room?!resolved:s.pending.round>=roundNumber())) return false
@@ -138,7 +138,7 @@ export function gameAction(s, data, room) {
     return serveAlcohol(s,Object.hasOwn(drinks,choice)?drinks[choice]:null,choice)
   }
   if(action==='reset') {
-    if(s.chips>=10 || s.hand || s.pending || s.blackjackRoom) return 'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.'
+    if(s.chips>=10 || s.hand || s.pending || s.blackjackRoom || s.pendingSlot || s.freeVault?.remaining) return 'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.'
     s.chips=1000
     s.resets++
     s.last=null

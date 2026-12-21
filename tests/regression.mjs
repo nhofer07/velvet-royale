@@ -64,11 +64,22 @@ assert.equal(w1.closes,first.closes)
 const w2=(await call('roulette',{action:'wager',rouletteRound:first.round,moves:[{choice:'black',bet:25}]},b.cookie)).packet.rouletteWindow
 assert.ok(w2.closes-Date.now()<=2000 && w2.closes-Date.now()>1500)
 assert.equal((await call('roulette',{action:'view'},a.cookie)).packet.rouletteWindow.closes,w2.closes)
+// Simulate a later chip without waiting on the wall clock.
+sqlite.prepare('UPDATE roulette_tables SET closes=? WHERE room=?').run(Date.now()+650,code)
+const w3=(await call('roulette',{action:'wager',rouletteRound:first.round,moves:[{choice:'red',bet:10}]},a.cookie)).packet.rouletteWindow
+assert.ok(w3.closes>Date.now()+1700,'A later chip restarts the quiet period')
+assert.equal((await call('roulette',{action:'view'},b.cookie)).packet.rouletteWindow.closes,w3.closes)
+const undone=(await call('roulette',{action:'wager',rouletteRound:first.round,moves:[null]},b.cookie)).packet.rouletteWindow
+assert.equal(undone.closes,first.closes,'An unready occupied chair restores the full window')
+await call('roulette',{action:'wager',rouletteRound:first.round,moves:[{choice:'black',bet:25}]},b.cookie)
+
 sqlite.prepare('UPDATE roulette_tables SET closes=? WHERE room=?').run(Date.now()-10,code)
 const ra=(await call('roulette',{action:'view'},a.cookie)).packet
 const rb=(await call('roulette',{action:'view'},b.cookie)).packet
 assert.equal(ra.table.starts,rb.table.starts)
 assert.equal(ra.table.number,rb.table.number)
+assert.deepEqual(ra.state.last.bets,[{choice:"red",bet:25},{choice:"red",bet:10}])
+assert.deepEqual(rb.state.last.bets,[{choice:"black",bet:25}])
 
 // Deterministic two-hand split and double including server-side balance and settlement.
 const c=await guest('Test Drei')
@@ -87,6 +98,8 @@ assert.equal(table.players[0].canSplit,true)
 packet=(await call('blackjack-table',{action:'split',chair:'blackjack-0',roundId:table.id,version:table.version},c.cookie)).packet
 table=packet.blackjackTable
 assert.equal(table.players[0].hands.length,2)
+assert.equal(table.players[0].canSplit,false)
+assert.equal(table.players[0].canDouble,true)
 assert.equal(packet.state.chips,950)
 packet=(await call('blackjack-table',{action:'double',chair:'blackjack-0',roundId:table.id,version:table.version},c.cookie)).packet
 table=packet.blackjackTable
@@ -99,4 +112,65 @@ sqlite.prepare('UPDATE blackjack_tables SET state=? WHERE room=?').run(JSON.stri
 packet=(await call('blackjack-table',{action:'view'},c.cookie)).packet
 assert.equal(packet.blackjackTable.phase,'settled')
 assert.equal(packet.state.chips,1025)
+// Join, motion, and a complete shared blackjack round with both real test profiles.
+await call('stand',{},a.cookie)
+await call('stand',{},b.cookie)
+await call('presence',{x:1.15,z:2.4,heading:1.2,moving:true,jump:.3},a.cookie)
+const presence=(await call('presence',{x:0,z:0,heading:0,moving:false},b.cookie)).packet
+const peer=presence.players.find(p=>p.id===a.packet.profile.id)
+assert.equal(peer.x,1.15)
+assert.equal(peer.jump,.3)
+assert.equal(peer.moving,1)
+await call('sit',{seat:'blackjack-0'},a.cookie)
+await call('sit',{seat:'blackjack-1'},b.cookie)
+let shared=(await call('blackjack-table',{action:'bet',chair:'blackjack-0',bets:[10,25]},a.cookie)).packet.blackjackTable
+assert.equal(shared.phase,'betting')
+const sharedId=shared.id, before=shared.endsAt
+shared=(await call('blackjack-table',{action:'bet',chair:'blackjack-1',roundId:sharedId,bets:[10]},b.cookie)).packet.blackjackTable
+assert.ok(shared.endsAt<before)
+const stateRow=JSON.parse(sqlite.prepare('SELECT state FROM blackjack_tables WHERE room=?').get(code).state)
+stateRow.readyAt=Date.now()-1
+// Dealer 17, both players 18. Cards are popped from the end of the shoe.
+stateRow.shoe=[6,8,8,9,9,9]
+sqlite.prepare('UPDATE blackjack_tables SET state=? WHERE room=?').run(JSON.stringify(stateRow),code)
+shared=(await call('blackjack-table',{action:'view'},a.cookie)).packet.blackjackTable
+assert.equal(shared.phase,'turn')
+assert.equal(shared.dealer[1],null)
+for(const [player,chair] of [[a,'blackjack-0'],[b,'blackjack-1']]){
+  assert.equal(shared.turn,player.packet.profile.id)
+  shared=(await call('blackjack-table',{action:'hold',chair,roundId:sharedId,version:shared.version},player.cookie)).packet.blackjackTable
+}
+let after=JSON.parse(sqlite.prepare('SELECT state FROM blackjack_tables WHERE room=?').get(code).state)
+after.endsAt=Date.now()-1
+sqlite.prepare('UPDATE blackjack_tables SET state=? WHERE room=?').run(JSON.stringify(after),code)
+const lateBet=(await call('blackjack-table',{action:'bet',chair:'blackjack-0',bets:[10]},a.cookie)).packet
+assert.match(lateBet.error,/Auszahlung/)
+const sa=(await call('blackjack-table',{action:'view'},a.cookie)).packet
+const sb=(await call('blackjack-table',{action:'view'},b.cookie)).packet
+assert.equal(sa.blackjackTable.phase,'settled')
+assert.equal(sb.blackjackTable.phase,'settled')
+assert.equal(sa.state.blackjackRoom,null)
+assert.equal(sb.state.blackjackRoom,null)
+assert.deepEqual(sa.blackjackTable,lateBet.blackjackTable)
+await call('stand',{},b.cookie)
+const rejected=(await call('blackjack-table',{action:'bet',chair:'blackjack-0',bets:[1]},a.cookie)).packet
+assert.match(rejected.error,/gültigen Einsatz/)
+assert.deepEqual(rejected.blackjackTable,sa.blackjackTable)
+const newRound=(await call('blackjack-table',{action:'bet',chair:'blackjack-0',bets:[10]},a.cookie)).packet.blackjackTable
+assert.notEqual(newRound.id,sharedId)
+assert.equal(newRound.phase,'betting')
+assert.deepEqual(newRound.dealer,[])
+assert.deepEqual(newRound.players.map(p=>[p.bet,p.cards]),[[10,[]]])
+
+const depleted=newState()
+depleted.chips=0
+depleted.freeVault={remaining:1,bet:25}
+assert.match(gameAction(depleted,{action:'reset'}),/Neustart/)
+depleted.freeVault=null
+depleted.pendingSlot={payout:0,until:Date.now()+1000}
+assert.match(gameAction(depleted,{action:'reset'}),/Walzen/)
+depleted.pendingSlot.until=Date.now()-1
+assert.equal(gameAction(depleted,{action:'reset'}),undefined)
+assert.equal(depleted.chips,1000)
+console.log('PASS: shared blackjack, next round, presence, quiet-period restart and reset guards.')
 console.log('PASS: slot credit and every cabinet; lounge booking; synchronized two-player roulette; split, double and settlement.')
