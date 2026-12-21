@@ -299,7 +299,9 @@ export async function loadPortraits(){
       map.colorSpace=T.SRGBColorSpace
       map.flipY=false
       map.anisotropy=4
-      return [name,{...portrait,map}]
+      const eyeMap=portrait.eyePatch?await loader.loadAsync(portrait.eyePatch):null
+      if(eyeMap){eyeMap.colorSpace=T.SRGBColorSpace;eyeMap.flipY=false}
+      return [name,{...portrait,map,eyeMap}]
     }))
     return Object.fromEntries(entries)
   }catch(error){
@@ -349,6 +351,11 @@ export function portraitExpressionPoint(name,expression,x,y,z,out){
     else if(y>upper) dy=(seam-upper)*(1-smooth(y,upper,eyeY+.12))
     return out.set(x,y+dy*fade,z)
   }
+  if(expression==='brow'){
+    const [eyeX,eyeY]=eye
+    const w=Math.exp(-(((Math.abs(x)-eyeX)/.136)**2+((y-eyeY-.132)/.058)**2))*smooth(z,.20,.42)
+    return out.set(x,y+.022*w,z+.004*w)
+  }
   if(expression==='smile'){
     const [mx,my,amount]=mouth
     const w=Math.exp(-(((Math.abs(x)-mx)/.075)**2+((y-my)/.075)**2))*smooth(z,.25,.48)*amount
@@ -365,7 +372,7 @@ function addPortraitMorphs(geometry,name,vertices,sourceNormals,fit){
   const src=vector(), n=vector(), warped=vector(), tangent=vector(), other=vector(),
     a=vector(),b=vector(),c=vector(),d=vector(), tmp=vector(), fitted=vector(), fittedNormal=vector()
   const e=.0002
-  for(const expression of ['blink','smile']){
+  for(const expression of ['blink','smile','brow']){
     const delta=new Float32Array(vertices.length), normals=new Float32Array(vertices.length)
     const warp=(p,out)=>portraitExpressionPoint(name,expression,p.x,p.y,p.z,out)
     for(let i=0;i<base.count;i++){
@@ -435,17 +442,33 @@ function fitPortrait(portrait,template,head,model,name){
   geometry.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
   geometry.setAttribute('portraitBlend',new T.BufferAttribute(blend,1))
   geometry.setAttribute('hairMask',new T.BufferAttribute(hairMask,1))
+  geometry.setAttribute('faceSource',new T.BufferAttribute(Float32Array.from(vertices,v=>v*.0001),3))
   geometry.setIndex(new T.BufferAttribute(decode(portrait.indices,Uint16Array),1))
   addPortraitMorphs(geometry,name,vertices,sourceNormals,(p,n,out,normal)=>
     fitPortraitVertex(p.x,p.y-cut,p.z-center,n.x,n.y,n.z,scale,
       widthAtCollar*1.10/width,depthAtCollar*1.04/depth,neck.cut,neck.center,out,normal))
-  return {geometry,map:portrait.map}
+  return {geometry,map:portrait.map,eyeMap:portrait.eyeMap,name}
 }
 
 function attachPortrait(parent,portrait,tone,variant){
   const material=new T.MeshStandardMaterial({map:portrait.map,roughness:.70})
+  const gazeLeft=new T.Vector2(),gazeRight=new T.Vector2()
+  const [eyeX,eyeY,width,lo,hi]=portraitLandmarks[portrait.name].eye
+  // The atlas is a calibrated frontal projection of the original scan, not
+  // a generic painted iris. Fade the inverse warp before reaching either lid.
+  const eyeShape=new T.Vector4(eyeX,eyeY,width*.90,(lo+hi)*.54)
+  material.userData.gaze={left:gazeLeft,right:gazeRight}
+  material.customProgramCacheKey=()=>portrait.eyeMap?'portrait-eye-atlas-v1':'portrait-scan-v1'
   material.onBeforeCompile=shader=>{
     shader.uniforms.neckTone={value:new T.Color(tone)}
+    if(portrait.eyeMap){
+      shader.uniforms.eyeAtlas={value:portrait.eyeMap}
+      shader.uniforms.eyeShape={value:eyeShape}
+      shader.uniforms.gazeLeft={value:gazeLeft}
+      shader.uniforms.gazeRight={value:gazeRight}
+      shader.vertexShader='attribute vec3 faceSource; varying vec3 vFaceSource;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFaceSource = faceSource;')
+      shader.fragmentShader='uniform sampler2D eyeAtlas; uniform vec4 eyeShape; uniform vec2 gazeLeft; uniform vec2 gazeRight; varying vec3 vFaceSource;\n'+shader.fragmentShader
+    }
     shader.uniforms.patchCorrection={value:variant==='jade'?1:0}
     const tint=variant==='amber'?[.86,.70,.60]:variant==='rose'?[.84,.77,.71]:[.80,.76,.72]
     shader.uniforms.faceTint={value:new T.Vector3(...tint)}
@@ -455,12 +478,28 @@ function attachPortrait(parent,portrait,tone,variant){
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPortraitBlend = portraitBlend; vHairMask = hairMask;')
     shader.fragmentShader='uniform vec3 neckTone; uniform float patchCorrection; uniform vec3 faceTint; uniform vec3 hairTint; varying float vPortraitBlend; varying float vHairMask;\n'+
       shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nvec3 portraitColor = diffuseColor.rgb; float luma = dot(portraitColor, vec3(.2126,.7152,.0722)); float chroma = max(max(portraitColor.r,portraitColor.g),portraitColor.b)-min(min(portraitColor.r,portraitColor.g),portraitColor.b); float palePatch = smoothstep(.40,.69,luma)*(1.0-smoothstep(.04,.18,chroma)); portraitColor = mix(portraitColor, neckTone, palePatch*patchCorrection*.70); diffuseColor.rgb = mix(neckTone, portraitColor * mix(faceTint, hairTint, vHairMask), vPortraitBlend);')
+    if(portrait.eyeMap) shader.fragmentShader=shader.fragmentShader.replace('vec3 portraitColor = diffuseColor.rgb;',`vec3 portraitColor = diffuseColor.rgb;
+      float eyeSide = sign(vFaceSource.x);
+      vec2 eyeLocal = vec2(abs(vFaceSource.x)-eyeShape.x, vFaceSource.y-eyeShape.y);
+      float aperture = length(eyeLocal / eyeShape.zw);
+      float eyeMask = (1.0-smoothstep(.55,1.0,aperture))*smoothstep(.20,.39,vFaceSource.z);
+      vec2 gaze = eyeSide < 0.0 ? gazeLeft : gazeRight;
+      vec2 warped = vFaceSource.xy - gaze*eyeMask;
+      vec2 atlasUV = vec2((warped.x+.44)/.88, (.40-warped.y)/.40);
+      vec3 eyeColor = texture2D(eyeAtlas, atlasUV).rgb;
+      portraitColor = mix(portraitColor, eyeColor, eyeMask*smoothstep(.0001,.004,length(gaze)));
+    `)
   }
   const mesh=new T.SkinnedMesh(portrait.geometry,material)
   mesh.frustumCulled=false
   mesh.bind(parent.skeleton,parent.bindMatrix)
   parent.add(mesh)
-  return {eyes:[],face:(blink,smile)=>{mesh.morphTargetInfluences[0]=blink;mesh.morphTargetInfluences[1]=smile},dispose:()=>material.dispose()}
+  return {eyes:[],face:(blink,smile,brow=0,lx=0,ly=0,rx=0,ry=0)=>{
+    mesh.morphTargetInfluences[0]=blink;mesh.morphTargetInfluences[1]=smile;mesh.morphTargetInfluences[2]=brow
+    const visible=1-blink
+    gazeLeft.set(T.MathUtils.clamp(lx,-.036,.036)*visible,T.MathUtils.clamp(ly,-.014,.014)*visible)
+    gazeRight.set(T.MathUtils.clamp(rx,-.036,.036)*visible,T.MathUtils.clamp(ry,-.014,.014)*visible)
+  },dispose:()=>material.dispose()}
 }
 
 function fitHead(model,head,female){
@@ -529,7 +568,7 @@ function attachHead(parent,head,hair){
 
 export function prepareHumans(data,fabrics={},heads={},portraits={}){
   const catalog=Object.fromEntries(Object.entries(data).map(([id,model])=>[id,{
-    ...model, geometry:meshGeometry(model), dancer:model.dancer,
+    ...model,variant:id, geometry:meshGeometry(model), dancer:model.dancer,
     points:Object.fromEntries(model.joints.map(([name,,point])=>[name,vector(...point)]))
   }]))
 
@@ -551,7 +590,7 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
     const trouserMaps=fabrics[staff?'uniform':'casual']??{}
     const materials=[
       new T.MeshStandardMaterial({color:skin,roughness:.68,vertexColors:true,bumpMap:surfaceTexture('skin'),bumpScale:.00052}),
-      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.53:.91,metalness:model.dancer?.035:.0,...cloth,side:model.dancer?T.DoubleSide:T.FrontSide}),
+      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.39:.91,metalness:model.dancer?.055:.0,...cloth,side:model.dancer?T.DoubleSide:T.FrontSide}),
       new T.MeshStandardMaterial({color:0x27252d,roughness:.96,...trouserMaps,normalScale:new T.Vector2(.29,.29)}),
       new T.MeshStandardMaterial({color:0x1e1a22,roughness:.42}),
       new T.MeshStandardMaterial({color:staff?0xe0ded6:0xa9bbc5,roughness:.76}),

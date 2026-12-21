@@ -18,6 +18,21 @@ export function faceExpressionAt(time,offset,dancer,reduce=false){
   const smile=(dancer?.46:.20)*(.53+.47*Math.sin(phase*.00083+offset*.001))
   return {blink,smile}
 }
+// Small, coordinated saccades with separate vergence for each eye. Motion
+// is deterministic but not a mechanical sinusoidal sweep.
+export function gazeAt(time,offset,targetX=0,targetY=0,distance=Infinity,reduce=false){
+  if(reduce) return {brow:0,lx:0,ly:0,rx:0,ry:0}
+  const phase=time+offset, step=1800, i=Math.floor(phase/step)
+  const hash=n=>((Math.sin(n*78.233+offset*.017)*43758.5453)%1+1)%1
+  const settle=between(phase-i*step,0,155)
+  const x=mix(hash(i-1)*2-1,hash(i)*2-1,settle)
+  const y=mix(hash(i+71)*2-1,hash(i+72)*2-1,settle)
+  const nearby=Number.isFinite(distance)?clamp((3.2-distance)/1.8):0
+  const horizontal=mix(x*.024,clamp(targetX,-1,1)*.032,nearby)
+  const vertical=mix(y*.009,clamp(targetY,-1,1)*.013,nearby)
+  const convergence=nearby*.006
+  return {brow:.26+.24*Math.sin(phase*.0011),lx:horizontal+convergence,rx:horizontal-convergence,ly:vertical,ry:vertical}
+}
 const claps=[540,1020,1530,2070]
 function clapClose(time){
   for(const beat of claps){
@@ -550,10 +565,13 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
   }
   function expression(figure,time,pitch=0,yaw=0){
     const {blink,smile}=faceExpressionAt(time,figure.blinkOffset,figure.human.dancer,reduce)
-    figure.human.animateFace?.(blink,smile)
-    for(const eye of figure.eyes) eye.scale.y=1-blink*.91
     figure.head.rotation.x=pitch
     figure.head.rotation.y=yaw
+    const target=figure.head.worldToLocal(camera.getWorldPosition(v()))
+    const distance=target.length()
+    const gaze=gazeAt(time,figure.blinkOffset,target.x/Math.max(.35,target.z),target.y/Math.max(.35,target.z),target.z>0?distance:Infinity,reduce)
+    figure.human.animateFace?.(blink,smile,gaze.brow,gaze.lx,gaze.ly,gaze.rx,gaze.ry)
+    for(const eye of figure.eyes) eye.scale.y=1-blink*.91
     articulateHuman(figure)
     figure.human.updateCpuSkin?.(time)
   }

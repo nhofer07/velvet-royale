@@ -72,6 +72,20 @@ export function fitHeadPoint(vertex,template,neckCut,destination){
     neckCut.center+(vertex.z-template.neck[0])*sz)
 }
 
+// The original and clothing vertices use the same smooth, source-space
+// deformation. No skeleton length changes, no detached overlays.
+export function dancerSilhouette(vertex,variant,out){
+  const [chest,hip,seat]=({amber:[.032,.015,.028],jade:[.040,.020,.034],rose:[.036,.018,.031]})[variant]??[.034,.017,.030]
+  const {x,y,z}=vertex
+  const bell=(v,c,w)=>Math.exp(-(((v-c)/w)**2))
+  const torso=1-T.MathUtils.smoothstep(Math.abs(x),.135,.19)
+  const chestMask=bell(y,1.205,.082)*bell(Math.abs(x),.069,.072)*T.MathUtils.smoothstep(z,.005,.073)*torso
+  const hipMask=bell(y,.875,.13)
+  const seatMask=hipMask*bell(Math.abs(x),.09,.10)*T.MathUtils.smoothstep(-z,.035,.115)
+  const sideMask=hipMask*T.MathUtils.smoothstep(Math.abs(x),.045,.16)*(1-T.MathUtils.smoothstep(Math.abs(x),.19,.25))
+  return out.set(Math.sign(x)*hip*sideMask,0,chest*chestMask-seat*seatMask)
+}
+
 export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut,portrait=false}){
   const {body,cutoff}=template
   const sourceHip=body.skeleton.find(([name])=>name==='Hips')[1][1]
@@ -118,6 +132,9 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut,
       const upper=1-T.MathUtils.smoothstep(vertex.y,sourceChest+.015,cutoff-.07)
       aligned.set(vertex.x*scale,coreY,vertex.z*scale+center+.018*rise)
       fitted.lerp(aligned,lateral*lower*upper)
+      dancerSilhouette(vertex,model.variant,aligned)
+      fitted.addScaledVector(aligned,scale)
+
     }
     if(!firstPerson&&Math.abs(vertex.x)<.125&&vertex.y>cutoff-.085){
       const blend=T.MathUtils.smoothstep(vertex.y,cutoff-.085,cutoff-.012)

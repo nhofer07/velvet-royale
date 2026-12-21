@@ -7,14 +7,14 @@ registerHooks({resolve(specifier,context,nextResolve){
   return nextResolve(specifier,context)
 }})
 const {prepareHumans,fitPortraitVertex,portraitExpressionPoint}=await import('../public/humans.mjs')
-const {createActorRig,faceExpressionAt}=await import('../public/actors.mjs')
+const {createActorRig,faceExpressionAt,gazeAt}=await import('../public/actors.mjs')
 const {revueDancers}=await import('../public/effects.mjs')
 const models=JSON.parse(await readFile(new URL('../public/humans.json',import.meta.url),'utf8'))
 const headData=JSON.parse(await readFile(new URL('../public/heads.json',import.meta.url),'utf8'))
 for(const body of Object.values(headData)) body.textures=body.images.map(()=>new T.Texture())
 const portraitData=JSON.parse(await readFile(new URL('../public/portraits.json',import.meta.url),'utf8'))
 for(const [name,portrait] of Object.entries(portraitData)){
-  portrait.map=new T.Texture()
+  portrait.map=new T.Texture();portrait.eyeMap=new T.Texture()
   const packed=Buffer.from(portrait.position,'base64')
   const vertices=new Int16Array(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength))
   const b=Buffer.from(portrait.indices,'base64')
@@ -70,6 +70,24 @@ for(let time=0;time<60000;time+=10){
   if(time>0) assert.ok(Math.abs(a.blink-faceExpressionAt(time-10,1213,true).blink)<.3)
 }
 assert.ok(blinkFrames>10&&blinkFrames<100)
+const neutralGaze=gazeAt(1234,333,0,0,1.2,true)
+assert.deepEqual(neutralGaze,{brow:0,lx:0,ly:0,rx:0,ry:0})
+const nearGaze=gazeAt(1234,333,.5,.3,1)
+assert.ok(nearGaze.lx>nearGaze.rx&&nearGaze.rx>0,'near focus converges')
+const gazeSamples=Array.from({length:1500},(_,i)=>gazeAt(i*20,42))
+assert.ok(gazeSamples.some(v=>v.lx<-.01)&&gazeSamples.some(v=>v.lx>.01),'saccades go both directions')
+for(let i=1;i<gazeSamples.length;i++) assert.ok(Math.abs(gazeSamples[i].lx-gazeSamples[i-1].lx)<.015)
+const {dancerSilhouette}=await import('../public/avatar-body.mjs')
+for(const variant of ['amber','jade','rose']){
+  const delta=new T.Vector3()
+  dancerSilhouette(new T.Vector3(.07,1.205,.10),variant,delta)
+  assert.ok(delta.z>.025&&delta.z<.05)
+  dancerSilhouette(new T.Vector3(.09,.875,-.125),variant,delta)
+  assert.ok(delta.z<-.025&&delta.z>-.05)
+  dancerSilhouette(new T.Vector3(.50,1.32,-.02),variant,delta)
+  assert.ok(delta.length()<.001)
+}
+
 const makeHuman=prepareHumans(models,{},headData,portraitData)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera()
 function attach(parent,obj,x=0,y=0,z=0){obj.position.set(x,y,z);parent.add(obj);return obj}
@@ -283,10 +301,10 @@ for(const name of Object.keys(models)){
   const position=new T.Vector3()
   for(const part of headSurfaces){
     assert.equal(part.skeleton,human.mesh.skeleton)
-    assert.deepEqual(Object.keys(part.morphTargetDictionary),['blink','smile'])
+    assert.deepEqual(Object.keys(part.morphTargetDictionary),['blink','smile','brow'])
     const {position:basePosition}=part.geometry.attributes
-    const [blinkDelta,smileDelta]=part.geometry.morphAttributes.position
-    for(const delta of [blinkDelta,smileDelta]){
+    const [blinkDelta,smileDelta,browDelta]=part.geometry.morphAttributes.position
+    for(const delta of [blinkDelta,smileDelta,browDelta]){
       assert.ok(delta.array.every(Number.isFinite),name+' finite face deltas')
       assert.ok(delta.array.some(v=>Math.abs(v)>.001),name+' face morph actually moves geometry')
       assert.ok(delta.array.every(v=>Math.abs(v)<.025),name+' bounded facial motion')
@@ -295,7 +313,12 @@ for(const name of Object.keys(models)){
     for(let i=1;i<blinkDelta.count;i++) if(Math.abs(blinkDelta.getY(i))>Math.abs(blinkDelta.getY(vertex))) vertex=i
     human.animateFace(0,0)
     const open=part.getVertexPosition(vertex,new T.Vector3())
+    human.animateFace(0,0,.5,.025,.01,-.015,.009)
+    assert.equal(part.morphTargetInfluences[2],.5)
+    assert.equal(part.material.userData.gaze.left.x,.025)
+    assert.equal(part.material.userData.gaze.right.x,-.015)
     human.animateFace(1,.4)
+    assert.equal(part.material.userData.gaze.left.length(),0)
     const closed=part.getVertexPosition(vertex,new T.Vector3())
     assert.ok(open.distanceTo(closed)>.004,name+' live morph deform')
     human.animateFace(0,0)
