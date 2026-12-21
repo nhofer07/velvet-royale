@@ -6,8 +6,8 @@ registerHooks({resolve(specifier,context,nextResolve){
   if(/^\/(three\.module\.min\.js|humans\.mjs|avatar-body\.mjs|effects\.mjs)$/.test(specifier)) return nextResolve(new URL('../public'+specifier,import.meta.url).href,context)
   return nextResolve(specifier,context)
 }})
-const {prepareHumans,fitPortraitVertex}=await import('../public/humans.mjs')
-const {createActorRig}=await import('../public/actors.mjs')
+const {prepareHumans,fitPortraitVertex,portraitExpressionPoint}=await import('../public/humans.mjs')
+const {createActorRig,faceExpressionAt}=await import('../public/actors.mjs')
 const {revueDancers}=await import('../public/effects.mjs')
 const models=JSON.parse(await readFile(new URL('../public/humans.json',import.meta.url),'utf8'))
 const headData=JSON.parse(await readFile(new URL('../public/heads.json',import.meta.url),'utf8'))
@@ -50,6 +50,26 @@ for(const y of [.01,.069,.07,.09,.19,.32,.38,.381,.7]){
     }
   }
 }
+// Mesh-space landmark checks: the aperture must become considerably
+// smaller without flipping either lid, and the mouth corners lift.
+for(const name of Object.keys(portraitData)){
+  const [x,y,lo,hi,mx,my]={asian:[.214,.142,.041,.045,.157,-.284],short:[.212,.171,.039,.045,.151,-.220],european:[.221,.198,.037,.044,.158,-.216],man:[.196,.230,.029,.035,.145,-.212]}[name]
+  const upper=portraitExpressionPoint(name,'blink',x,y+hi,.55,new T.Vector3())
+  const lower=portraitExpressionPoint(name,'blink',x,y-lo,.55,new T.Vector3())
+  assert.ok(upper.y>lower.y&&upper.y-lower.y<(lo+hi)*.08,name+' blink aperture')
+  const mouth=portraitExpressionPoint(name,'smile',mx,my,.55,new T.Vector3())
+  assert.ok(mouth.y-my>.018,name+' mouth corner lift')
+  assert.deepEqual(portraitExpressionPoint(name,'blink',x,.7,.1,new T.Vector3()).toArray(),[x,.7,.1])
+}
+let blinkFrames=0
+for(let time=0;time<60000;time+=10){
+  const a=faceExpressionAt(time,1213,true), b=faceExpressionAt(time,924,true)
+  assert.ok(a.blink>=0&&a.blink<=1&&a.smile>=0&&a.smile<=1)
+  if(a.blink>.9) blinkFrames++
+  assert.deepEqual(faceExpressionAt(time,1213,true,true),{blink:0,smile:0})
+  if(time>0) assert.ok(Math.abs(a.blink-faceExpressionAt(time-10,1213,true).blink)<.3)
+}
+assert.ok(blinkFrames>10&&blinkFrames<100)
 const makeHuman=prepareHumans(models,{},headData,portraitData)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera()
 function attach(parent,obj,x=0,y=0,z=0){obj.position.set(x,y,z);parent.add(obj);return obj}
@@ -192,6 +212,24 @@ for(const name of Object.keys(models)){
   const position=new T.Vector3()
   for(const part of headSurfaces){
     assert.equal(part.skeleton,human.mesh.skeleton)
+    assert.deepEqual(Object.keys(part.morphTargetDictionary),['blink','smile'])
+    const {position:basePosition}=part.geometry.attributes
+    const [blinkDelta,smileDelta]=part.geometry.morphAttributes.position
+    for(const delta of [blinkDelta,smileDelta]){
+      assert.ok(delta.array.every(Number.isFinite),name+' finite face deltas')
+      assert.ok(delta.array.some(v=>Math.abs(v)>.001),name+' face morph actually moves geometry')
+      assert.ok(delta.array.every(v=>Math.abs(v)<.025),name+' bounded facial motion')
+    }
+    let vertex=0
+    for(let i=1;i<blinkDelta.count;i++) if(Math.abs(blinkDelta.getY(i))>Math.abs(blinkDelta.getY(vertex))) vertex=i
+    human.animateFace(0,0)
+    const open=part.getVertexPosition(vertex,new T.Vector3())
+    human.animateFace(1,.4)
+    const closed=part.getVertexPosition(vertex,new T.Vector3())
+    assert.ok(open.distanceTo(closed)>.004,name+' live morph deform')
+    human.animateFace(0,0)
+    assert.ok(open.distanceTo(part.getVertexPosition(vertex,new T.Vector3()))<1e-8,name+' morph reset')
+
     const {normal,skinWeight,skinIndex}=part.geometry.attributes
     for(let i=0;i<normal.count;i++){
       const n=new T.Vector3().fromBufferAttribute(normal,i)
@@ -211,5 +249,5 @@ for(const name of Object.keys(models)){
   }
   human.dispose()
 }
-console.log('PASS: all portrait normals and skin weights; nonlinear collar transform finite differences')
+console.log('PASS: all portrait normals, skin weights, blink/smile morphs, timing and nonlinear collar transform finite differences')
 console.log('PASS: walk, turn, jump, sit/stand, stance targets and first-person gesture transforms; planted frames:',plantedFrames,'max contact error:',maxContactError.toFixed(3))

@@ -324,7 +324,76 @@ export function fitPortraitVertex(x,y,z,nx,ny,nz,scale,collarX,collarZ,cut,cente
   normal.set(nX,(ny-dxdy*nX-dzdy*nZ)/scale,nZ).normalize()
 }
 
-function fitPortrait(portrait,template,head,model){
+// Landmarks measured on the intact CC0 scans in source-space front views.
+// This is a conservative deformation of the scanned surface, not a fully
+// rigged eye socket. It gives the existing cast a visible blink and smile
+// while a separate eyeball/eyelid asset remains a future upgrade.
+const portraitLandmarks={
+  asian:{eye:[.214,.142,.125,.041,.045],mouth:[.157,-.284,1]},
+  short:{eye:[.212,.171,.125,.039,.045],mouth:[.151,-.220,1]},
+  european:{eye:[.221,.198,.128,.037,.044],mouth:[.158,-.216,1]},
+  man:{eye:[.196,.230,.115,.029,.035],mouth:[.145,-.212,.70]}
+}
+export function portraitExpressionPoint(name,expression,x,y,z,out){
+  const {eye,mouth}=portraitLandmarks[name]
+  const smooth=(value,a,b)=>T.MathUtils.smoothstep(value,a,b)
+  if(expression==='blink'){
+    const [eyeX,eyeY,width,lo,hi]=eye
+    const u=Math.abs(Math.abs(x)-eyeX)/width
+    if(u>=1||z<=.18) return out.set(x,y,z)
+    const shape=Math.sqrt(Math.max(0,1-u*u))
+    const lower=eyeY-lo*shape, upper=eyeY+hi*shape, seam=eyeY-lo*.40*shape
+    const fade=smooth(shape,0,.35)*smooth(z,.18,.36)*.96
+    let dy=seam-y
+    if(y<lower) dy=(seam-lower)*smooth(y,eyeY-.12,lower)
+    else if(y>upper) dy=(seam-upper)*(1-smooth(y,upper,eyeY+.12))
+    return out.set(x,y+dy*fade,z)
+  }
+  if(expression==='smile'){
+    const [mx,my,amount]=mouth
+    const w=Math.exp(-(((Math.abs(x)-mx)/.075)**2+((y-my)/.075)**2))*smooth(z,.25,.48)*amount
+    return out.set(x+Math.sign(x)*.012*w,y+.032*w,z-.003*w)
+  }
+  return out.set(x,y,z)
+}
+
+function addPortraitMorphs(geometry,name,vertices,sourceNormals,fit){
+  geometry.morphTargetsRelative=true
+  geometry.morphAttributes.position=[]
+  geometry.morphAttributes.normal=[]
+  const base=geometry.attributes.position, baseNormal=geometry.attributes.normal
+  const src=vector(), n=vector(), warped=vector(), tangent=vector(), other=vector(),
+    a=vector(),b=vector(),c=vector(),d=vector(), tmp=vector(), fitted=vector(), fittedNormal=vector()
+  const e=.0002
+  for(const expression of ['blink','smile']){
+    const delta=new Float32Array(vertices.length), normals=new Float32Array(vertices.length)
+    const warp=(p,out)=>portraitExpressionPoint(name,expression,p.x,p.y,p.z,out)
+    for(let i=0;i<base.count;i++){
+      src.fromArray(vertices,i*3).multiplyScalar(.0001)
+      warp(src,warped)
+      if(warped.distanceToSquared(src)<1e-12) continue
+      n.fromArray(sourceNormals,i*3).normalize()
+      // Transport source normals using central differences of two tangents.
+      // Preserves smooth normals across separated UV islands.
+      tangent.crossVectors(n,Math.abs(n.y)<.8?vector(0,1,0):vector(1,0,0)).normalize()
+      other.crossVectors(n,tangent).normalize()
+      warp(tmp.copy(src).addScaledVector(tangent,e),a)
+      warp(tmp.copy(src).addScaledVector(tangent,-e),b)
+      warp(tmp.copy(src).addScaledVector(other,e),c)
+      warp(tmp.copy(src).addScaledVector(other,-e),d)
+      n.crossVectors(a.sub(b),c.sub(d)).normalize()
+      fit(warped,n,fitted,fittedNormal)
+      delta.set([fitted.x-base.getX(i),fitted.y-base.getY(i),fitted.z-base.getZ(i)],i*3)
+      normals.set([fittedNormal.x-baseNormal.getX(i),fittedNormal.y-baseNormal.getY(i),fittedNormal.z-baseNormal.getZ(i)],i*3)
+    }
+    const positions=new T.BufferAttribute(delta,3), normalsAttribute=new T.BufferAttribute(normals,3)
+    positions.name=normalsAttribute.name=expression
+    geometry.morphAttributes.position.push(positions)
+    geometry.morphAttributes.normal.push(normalsAttribute)
+  }
+}
+
+function fitPortrait(portrait,template,head,model,name){
   const vertices=decode(portrait.position,Int16Array)
   const [cut,center,width,depth]=portrait.neck
   const neck=head.neckCut
@@ -367,6 +436,9 @@ function fitPortrait(portrait,template,head,model){
   geometry.setAttribute('portraitBlend',new T.BufferAttribute(blend,1))
   geometry.setAttribute('hairMask',new T.BufferAttribute(hairMask,1))
   geometry.setIndex(new T.BufferAttribute(decode(portrait.indices,Uint16Array),1))
+  addPortraitMorphs(geometry,name,vertices,sourceNormals,(p,n,out,normal)=>
+    fitPortraitVertex(p.x,p.y-cut,p.z-center,n.x,n.y,n.z,scale,
+      widthAtCollar*1.10/width,depthAtCollar*1.04/depth,neck.cut,neck.center,out,normal))
   return {geometry,map:portrait.map}
 }
 
@@ -388,7 +460,7 @@ function attachPortrait(parent,portrait,tone,variant){
   mesh.frustumCulled=false
   mesh.bind(parent.skeleton,parent.bindMatrix)
   parent.add(mesh)
-  return {eyes:[],dispose:()=>material.dispose()}
+  return {eyes:[],face:(blink,smile)=>{mesh.morphTargetInfluences[0]=blink;mesh.morphTargetInfluences[1]=smile},dispose:()=>material.dispose()}
 }
 
 function fitHead(model,head,female){
@@ -493,7 +565,7 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
     const head=template?(model.fittedHead??=fitHead(model,template,female)):null
     const portraitName=({amber:'asian',jade:'short',rose:'european',staff:'man',guest:'european'})[variant]
     const portraitTemplate=!firstPerson&&portraits[portraitName]
-    const portrait=head&&portraitTemplate?(model.portrait??=fitPortrait(portraitTemplate,template,head,model)):null
+    const portrait=head&&portraitTemplate?(model.portrait??=fitPortrait(portraitTemplate,template,head,model,portraitName)):null
     const key=firstPerson?'fittedArms':'fittedBody'
     if(template?.body&&!model[key]){
       model[key]=fitAvatarBody(template,model,decode,{female,firstPerson,neckCut:head.neckCut,portrait:Boolean(portrait)})
@@ -592,7 +664,7 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
       clothing.morphTargetInfluences[index]=value
     }
     const setBody=value=>{if(!model.dancer) setMorph(0,value)}
-    const {eyes,dispose:disposeHead}=firstPerson?{eyes:[],dispose:()=>{}}:
+    const {eyes,face:animateFace,dispose:disposeHead}=firstPerson?{eyes:[],dispose:()=>{}}:
       portrait?attachPortrait(mesh,portrait,skin,variant):head?attachHead(mesh,head,hair):makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
     const {points}=model
     const arms=sideNames.map(side=>{
@@ -622,7 +694,7 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
       for(const material of materials) material.dispose()
       disposeHead()
     }
-    return {mesh,joints,arms,legs,eyes,dispose,setMorph,setBody,updateCpuSkin,dancer:model.dancer,hip:points.spine05.y,hipDepth:points.spine05.z,head:points.head.clone().sub(points.spine05),
+    return {mesh,joints,arms,legs,eyes,animateFace,dispose,setMorph,setBody,updateCpuSkin,dancer:model.dancer,hip:points.spine05.y,hipDepth:points.spine05.z,head:points.head.clone().sub(points.spine05),
       mouth:vector(...model.mouth).sub(points.spine05),ankle:points['foot.L'].y,height:model.height}
   }
 }

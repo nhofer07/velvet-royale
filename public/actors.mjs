@@ -7,6 +7,17 @@ const between=(time,start,end)=>{
   return t*t*(3-2*t)
 }
 const envelope=(time,start,raised,lower,end)=>between(time,start,raised)*(1-between(time,lower,end))
+export function faceExpressionAt(time,offset,dancer,reduce=false){
+  if(reduce) return {blink:0,smile:0}
+  // Irregular, deterministic blink timing per avatar; no time-varying random
+  // calls, so each transition is continuous across render frame rates.
+  const phase=time+offset
+  const slot=Math.floor(phase/5800)
+  const delay=950+((Math.sin(slot*12.9898+offset*.013)*43758.5453)%1+1)%1*3900
+  const blink=envelope(phase-slot*5800,delay,delay+72,delay+93,delay+220)
+  const smile=(dancer?.46:.20)*(.53+.47*Math.sin(phase*.00083+offset*.001))
+  return {blink,smile}
+}
 const claps=[540,1020,1530,2070]
 function clapClose(time){
   for(const beat of claps){
@@ -177,7 +188,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
       joints.push({arm,elbow,fingers,side,upperLength:rig.upperLength,lowerLength:rig.lowerLength})
     })
     const figure={o,body,torso,circle,legs,arms,joints,footShadow,mouth:human.mouth,head,
-      eyes:human.eyes,human,blinkOffset:index*1351}
+      eyes:human.eyes,human,blinkOffset:index*1351+Math.round(Math.abs(x*137+z*541))}
     articulateHuman(figure)
     return figure
   }
@@ -520,8 +531,8 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     return pose(figure,gesture,gait.weight>.04,swing*.52*gait.weight,sitting)
   }
   function expression(figure,time,pitch=0,yaw=0){
-    const cycle=(time+figure.blinkOffset)%4580
-    const blink=reduce?0:envelope(cycle,4110,4170,4190,4310)
+    const {blink,smile}=faceExpressionAt(time,figure.blinkOffset,figure.human.dancer,reduce)
+    figure.human.animateFace?.(blink,smile)
     for(const eye of figure.eyes) eye.scale.y=1-blink*.91
     figure.head.rotation.x=pitch
     figure.head.rotation.y=yaw
