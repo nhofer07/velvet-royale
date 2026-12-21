@@ -668,12 +668,16 @@ function physicalHUD(){
     text=loungeDisplayed?(state.lounge.offer==='company'?'Willkommen zur exklusiven Cabaret-Show.':'Mach es dir bequem.'):'Der Auftritt ist vorbei.'
   }
   if(game==='slots'){
-    if(seat==='slots-2'){
+    const infoMode=cabinetMode==='info'||cabinetMode==='details'
+    if(infoMode&&(seat==='slots-2'||seat==='slots-3')){
+      const spec=cabinetGames[seat==='slots-3'?'clover':cabinetGame]
+      text=cabinetMode==='details'?spec.details.join(' '):'MEHR erklärt die Besonderheiten dieses Spiels.'
+      buttons=`<button data-station="cabinet-more">${cabinetMode==='info'?'MEHR':'GEWINNE'}</button><button data-station="clover-info">SPIEL</button>`
+    }else if(seat==='slots-2'){
       const spec=cabinetGames[cabinetGame]
       const own=result?.variant===cabinetGame?result:null
       const lineWinCount=own?.wins?.filter(win=>win.line!=null).length??0
       if(cabinetMode==='menu') text='Wähle ein Spiel auf dem Bildschirm des Automaten.'
-      else if(cabinetMode==='info') text='INFO schließt die Gewinntabelle.'
       else if(busyRoll) text='Die Walzen drehen …'
       else text=own?`${payoutText(own)}${own.free?' · Freispiel (Grundwette '+num.format(own.bet)+' Chips)':own.bet!=null?' · Einsatz '+num.format(own.bet)+' Chips':''}${lineWinCount?` · ${lineWinCount} Gewinnlinien`:''}${own.wins?.some(win=>win.expandedSymbol)?` · Bonussymbol ${own.freeSymbol} zahlt`:''}${own.awarded?' · '+own.awarded+' Freispiele gewonnen':''}${own.freeTotal!=null?' · Freispiele gesamt: '+num.format(own.freeTotal)+' Chips':''}`:`${spec.label} · SPIELE wechselt den Slot`
     }else if(seat==='slots-3'){
@@ -688,7 +692,7 @@ function physicalHUD(){
       else if(own?.featureStarted) text=`Lock & Win gestartet · 3 Respins · ${own.lockedCount} Wert-Kleeblätter${own.grandAwarded?' · GRAND erreicht':''}`
       else if(own?.grandWon) text=`GRAND JACKPOT · ${chipAmount(own.payout)} gewonnen`
       else text=own?payoutText(own):'5 oder mehr Kleeblätter starten Lock & Win.'
-      buttons=`<button data-station="clover-info" aria-pressed="${cabinetMode==='info'}">${cabinetMode==='info'?'SPIEL':'INFO'}</button>`+
+      buttons='<button data-station="clover-info">INFO</button>'+
         choices.map(b=>`<button data-station="bet" value="${b}" aria-pressed="${bet===b}" ${busyRoll||feature||state.chips<b?'disabled':''}>${b}</button>`).join('')
     }else{
       const own=result&&!result.variant?result:null
@@ -727,6 +731,7 @@ $('station-actions').addEventListener('click',e=>{
   else if(action==='undo') queueRoulette(null)
   else if(action==='reset') play(current,'reset')
   else if(action==='clover-info') cabinetControl('help')
+  else if(action==='cabinet-more') cabinetControl('more')
 })
 function availableTableFunds(game){
   return Math.max(0,game==='roulette'?rouletteBalance():state.chips-
@@ -753,7 +758,8 @@ function cabinetControl(action){
   if(busy||running('slots')) return
   err='';info=''
   if(action==='games') cabinetMode=cabinetMode==='menu'?'game':'menu'
-  else if(action==='help') cabinetMode=cabinetMode==='info'?'game':'info'
+  else if(action==='help') cabinetMode=cabinetMode==='info'||cabinetMode==='details'?'game':'info'
+  else if(action==='more'&&(cabinetMode==='info'||cabinetMode==='details')) cabinetMode=cabinetMode==='info'?'details':'info'
   else if(action.startsWith('variant:')&&cabinetMode==='menu'){
     const id=action.slice(8)
     if(!Object.hasOwn(cabinetGames,id)) return
@@ -1015,7 +1021,7 @@ function worldAction(game,action){
   if(action.startsWith('chip:')){selectChip(+action.slice(5));return}
   if(game==='slots'){
     if(seat==='slots-2') cabinetControl(action)
-    else play(game)
+    else if(seat!=='slots-3'||cabinetMode==='game') play(game)
   }
   else if(game==='roulette'){
     if(Object.hasOwn(feltFields,action)) queueRoulette({choice:action,bet})

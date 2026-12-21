@@ -153,6 +153,7 @@ export const bookPaylines=[
 ]
 export const cabinetGames={
   vault:{
+    details:["Drei ✧ starten zehn Freispiele.","Das gewählte Bonussymbol füllt seine Walzen.","Es kann auch auf nicht benachbarten Walzen auszahlen."],
     title:'Sternengruft', mark:'✷', tone:'#ffd78e', backdrop:'#33233d',
     label:'10 Linien · Freispiele', lines:10, payoutScale:.875, topSymbols:['☾','✷','◈','⌬'],
     twoPayouts:[.8,2.4,9,26], payouts:[2.4,7,26],
@@ -163,6 +164,7 @@ export const cabinetGames={
     rules:['Hohe Symbole zahlen ab 2 gleichen auf einer Gewinnlinie','Niedrige Symbole zahlen ab 3 gleichen von links','3+ ✧ geben 10 Freispiele mit zufällig gewähltem Bonussymbol','Das Bonussymbol expandiert auf ganze Walzen und zahlt auf gespielten Linien in beliebiger Position']
   },
   fairy:{
+    details:["Drei ❁ starten acht Freispiele.","In Freispielen füllen Wilds ihre ganze Walze.","Die Walze bleibt bis zum Ende der Freispiele wild."],
     title:'Fairy House', mark:'❂', tone:'#b9e8ff', backdrop:'#24234e',
     label:'10 Linien · Haftende Wilds', lines:10, wild:'❂', scatter:'❁',
     freeGames:8, payouts:[1.7,6,19], symbolPayouts:{'❀':[2.6,10,42]},
@@ -171,48 +173,56 @@ export const cabinetGames={
     rules:['3+ ❁ starten 8 Freispiele.','❂ ersetzt normale Symbole auf Walze 2–4.','Im Bonus füllt ❂ die ganze Walze und bleibt bis zum Ende haften.','Je Linie zählt die beste Kombination ab drei Symbolen.','3 / 4 / 5 gleiche: 1,7 / 6 / 19× Linieneinsatz.','❀ zahlt 2,6 / 10 / 42× Linieneinsatz.']
   },
   reef:{
+    details:["Ab vier gleichen Symbolen zahlt eine Gruppe.","Zeichen müssen waagerecht oder senkrecht verbunden sein."],
     title:'Nebelriff', mark:'❋', tone:'#83efdf', backdrop:'#12444b',
     label:'Gruppen ab 4 Symbolen', clusterPays:[1.9,4,7,12,20],
     symbols:['❋','◉','◉','❖','∿','◬','◆','∿'],
     rules:['4+ gleiche, seitlich verbundene Zeichen','4 / 5 / 6 Zeichen: 1,9× / 4× / 7×','7–8 Zeichen: 12× · ab 9 Zeichen: 20×']
   },
   polar:{
+    details:["Blitze ersetzen passende Symbole.","Zwei Blitze in einer Gewinnfolge verdoppeln die Auszahlung."],
     title:'Polarstation', mark:'ϟ', tone:'#a9c7ff', backdrop:'#22395e',
     label:'3 Linien · Blitz-Wild', payouts:[2.2,5,14],
     symbols:['✻','ϟ','◈','◉','⛰','⊕','❅','◇','◌','⌁'],
     rules:['3 / 4 / 5 gleiche ab links: 2,2× / 5× / 14×','ϟ ersetzt andere Zeichen','2+ Blitze in einer Gewinnfolge: doppelt']
   },
   orchard:{
+    details:["Die drei waagerechten Reihen sind die Gewinnlinien.","Ein Rubin verdoppelt seinen eigenen Liniengewinn."],
     title:'Rubinernte', mark:'◆', tone:'#ff8a86', backdrop:'#451f32',
     label:'3 Linien · Rubin zahlt doppelt', lines:3, double:'◆', payouts:[2.5,7,22],
     symbols:['♣','●','♥','♣','◆','✿','●','♣','♥'],
     rules:['3 / 4 / 5 gleiche ab links: 2,5× / 7× / 22×','◆ verdoppelt seinen Liniengewinn','Gewinne auf allen drei waagerechten Linien']
   },
   midnight:{
+    details:["Ab drei Fahrkarten gibt es einen Scatter-Gewinn.","Die Position der Fahrkarten spielt dabei keine Rolle."],
     title:'Mitternachtsexpress', mark:'◒', tone:'#ffbd7d', backdrop:'#392639',
     label:'5 Linien · Fahrkarten-Scatter', payouts:[2.3,5.7,13.7], scatter:'▣', scatterPay:[4.5,11,27],
     symbols:['♠','◒','♣','◈','◒','▣','♠','♣','✸','◒','♠','◈','♣','✸','◒','♠','♣'],
     rules:['3 / 4 / 5 gleiche ab links: 2,3× / 5,7× / 13,7×','3 / 4 / 5+ ▣ auf dem ganzen Feld: 4,5× / 11× / 27×','Fahrkarten zahlen als Scatter']
   },
   citadel:{
+    details:["Es gibt bis zu 243 Gewinnwege.","Jede passende Kombination von links zählt einzeln.","Das Portal ersetzt passende Symbole."],
     title:'Jadezitadelle', mark:'♜', tone:'#8ee8ac', backdrop:'#183a36',
     label:'243 Gewinnwege · Portal-Wild', ways:true, wild:'✥', payouts:[1,3,7],
     symbols:['♜','♣','◈','△','♠','✥','❖','♥','⬢','◇','⊕','◆','✿','⌬','☀','⌁','✦','◒','♢','☾'],
     rules:['Gleiche Zeichen auf 3+ benachbarten Walzen von links','Jede Kombination zählt · 1× / 3× / 7× je Gewinnweg','✥ ersetzt normale Symbole']
   },
   neon:{
+    details:["Das Neon-Wild ersetzt passende Symbole.","Zwei Wilds in einer Gewinnfolge verdoppeln die Auszahlung."],
     title:'Neonnacht', mark:'✸', tone:'#f99cdd', backdrop:'#2c2049',
     label:'5 Linien · Neon-Wild', wild:'✸', doubleWild:true, payouts:[1.7,4.1,10.7],
     symbols:['♥','◈','⌁','✦','♠','7','⌁','✸','♠','◈','♥','☾','♠','✦','7','⌁'],
     rules:['3 / 4 / 5 gleiche ab links: 1,7× / 4,1× / 10,7×','✸ ersetzt normale Symbole','2+ Wilds in einer Gewinnfolge: doppelte Auszahlung']
   },
   solar:{
+    details:["Drei oder mehr Sonnen zahlen auf dem ganzen Feld.","Fünf Sonnen bringen die höchste Scatter-Auszahlung."],
     title:'Sonnenarchiv', mark:'☀', tone:'#ffcb72', backdrop:'#422b26',
     label:'Sonnen-Scatter · 5 Linien', payouts:[3.4,6.7,18.5], scatter:'☀', scatterPay:[5,13.4,33.6],
     symbols:['◈','⌬','♢','△','✦','☀','⌬','♢','◈','✧','△','♢','⌬','✦','◈','♢','⌬','△'],
     rules:['3 / 4 / 5 gleiche ab links: 3,4× / 6,7× / 18,5×','3 / 4 / 5+ ☀ irgendwo: 5× / 13,4× / 33,6×','Sonnen zahlen als Scatter']
   },
   forge:{
+    details:["Ab fünf gleichen Symbolen zahlt eine Gruppe.","Waagerecht oder senkrecht verbunden zählt jedes Feld."],
     title:'Kobaltwerk', mark:'⬢', tone:'#88c8ff', backdrop:'#1d304b',
     label:'Gruppen ab 5 Symbolen', cluster:5, clusterPays:[0,8,13,23,38],
     symbols:['⬢','⬢','⬡','◈','◈','△','◉','⌬','△','⬢','✦','◉','◈','△'],
@@ -220,6 +230,7 @@ export const cabinetGames={
 
   },
   clover:{
+    details:["Fünf Kleeblätter starten Lock & Win.","Neue Kleeblätter bleiben liegen und füllen die Respins auf.","Bei einem vollen Feld verdoppelt sich die gesammelte Summe."],
     title:'Kleeblatt-Labor', mark:'☘', tone:'#a5edb5', backdrop:'#173c2c',
     label:'10 Linien · Lock & Win', dedicated:true, scatter:'☘',
     lockTrigger:5, lockRespins:3,
@@ -276,6 +287,11 @@ export function cabinetStep(t,lane,from,to,size,anticipation=null){
   const progress=clamp((runTime-start)/(stop-start))
   return from+((3+lane)*size+mod(to-from,size))*(1-(1-progress)**2)
 }
+export function cabinetPaylines(id) {
+  const spec=cabinetGames[id]
+  if(spec.ways||spec.clusterPays) return []
+  return bookPaylines.slice(0,id==='polar'?3:spec.lines??5)
+}
 export function cabinetWins(id,grid,bonusSymbol,baseGrid=grid){
   const spec=cabinetGames[id]
   const clusterMin=id==='reef'?4:spec.cluster
@@ -303,7 +319,7 @@ export function cabinetWins(id,grid,bonusSymbol,baseGrid=grid){
   }
   const payouts=spec.payouts??(id==='vault'?[2,5,16]:[2,5,14])
   if(spec.ways) return cabinetWays(spec,grid,payouts)
-  const lines=bookPaylines.slice(0,id==='polar'?3:spec.lines??5)
+  const lines=cabinetPaylines(id)
   const wild=id==='polar'?'ϟ':spec.wild
   const wins=lines.flatMap((line,lineIndex)=>{
     const row=line.map((y,x)=>baseGrid[y][x])
