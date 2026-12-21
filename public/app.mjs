@@ -1,5 +1,5 @@
 import {roomRealtime} from '/realtime.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,buffetMenu,nutritionAt,bodyShapeOf,alcoholLevel,loungeOffers,revueDancers,barServiceStopped,barRefusal,mod,clamp,denominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,buffetMenu,nutritionAt,bodyShapeOf,alcoholLevel,loungeOffers,revueDancers,barServiceStopped,barRefusal,mod,clamp,denominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,cabinetSelection,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
 
 const $=(id)=>document.getElementById(id)
 const dialog=$('dialog'), body=$('dialog-body'), emoteMenu=$('emote-menu')
@@ -25,7 +25,7 @@ let announcedRound=null
 let cabinetGame=defaultCabinetGame, cabinetMode='game'
 try{
   const saved=localStorage.getItem('velvet-cabinet')
-  if(Object.hasOwn(cabinetGames,saved)&&!cabinetGames[saved].dedicated) cabinetGame=saved
+  if(cabinetSelection.includes(saved)) cabinetGame=saved
 }catch{}
 let pollTimer=null, pollBusy=false, realtime=null, links=0
 let lastRoomPoll=-Infinity
@@ -762,7 +762,7 @@ function cabinetControl(action){
   else if(action==='more'&&(cabinetMode==='info'||cabinetMode==='details')) cabinetMode=cabinetMode==='info'?'details':'info'
   else if(action.startsWith('variant:')&&cabinetMode==='menu'){
     const id=action.slice(8)
-    if(!Object.hasOwn(cabinetGames,id)) return
+    if(!cabinetSelection.includes(id)) return
     cabinetGame=id;cabinetMode='game'
     try{localStorage.setItem('velvet-cabinet',id)}catch{}
   }else if(action==='bet-next'&&cabinetMode==='game'&&!freeSpins()){
@@ -785,7 +785,7 @@ function paint(){
       world?.setTableFunds(seat,funds)
       const affordable=gameChoices(current).findLast(value=>value<=funds)
       if(affordable&&bet>funds){bet=affordable;world?.setChip(bet)}
-    }else if(!state.hand&&!state.pending&&bet>state.chips&&state.chips>=10){
+    }else if(!state.hand&&!state.pending&&!(current==='slots'&&(running('slots')||freeSpins()))&&bet>state.chips&&state.chips>=10){
       bet=gameChoices(current).filter(v=>v<=state.chips).at(-1)
       world?.setChip(bet)
     }

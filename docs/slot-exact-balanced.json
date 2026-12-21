@@ -11,15 +11,15 @@
   },
   "vault": {
     "outcomes": 3200000,
-    "paidHit": 0.704455,
-    "paidNetWin": 0.055189375,
-    "paidBreakEven": 0.0021,
+    "paidHit": 0.3970471875,
+    "paidNetWin": 0.1581446875,
+    "paidBreakEven": 0.0927396875,
     "bonusTrigger": 0.026611875,
-    "baseRtp": 0.298578275,
-    "rtp": 1.6264621791893652,
-    "baseSd": 0.7762763109537895,
+    "baseRtp": 1.19751875,
+    "rtp": 3.260348737424413,
+    "baseSd": 7.384486172435997,
     "freeSpinsPerPaid": 0.3244796340388768,
-    "freeSpinRtp": 4.092348994791666
+    "freeSpinRtp": 6.35734810763889
   },
   "reef": {
     "outcomes": 32768,
@@ -103,13 +103,13 @@
   },
   "clover": {
     "outcomes": 1419857,
-    "paidHit": 0.42275595359250967,
+    "paidHit": 0.3313657642987991,
     "paidNetWin": null,
     "paidBreakEven": null,
     "bonusTrigger": 0.0497965640201795,
-    "baseRtp": 0.16979246501584314,
-    "rtp": 1.0226014009580708,
-    "baseSd": 0.35901838983154316,
+    "baseRtp": 0.5025751184802413,
+    "rtp": 1.3553840544224691,
+    "baseSd": 2.911681145052889,
     "featureTrigger": 0.0497965640201795,
     "lockWin": {
       "triggerRate": 0.0497965640201795,

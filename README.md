@@ -10,6 +10,12 @@ Der separate Kleeblatt-Labor-Automat spielt mit virtuellen Chips. Fünf oder meh
 
 Fairy House ist über **SPIELE** am Sternengruft-Automaten erreichbar. Drei Blüten lösen acht Freispiele aus. Wilds auf den drei mittleren Walzen dehnen sich während der Freispiele auf die ganze Walze aus und bleiben dort bis zum letzten Freispiel. Die Regeln von [Fairy Fortunes bei WINWIN](https://www.winwin.at/spielen/spielbibliothek/fairy-fortunes) waren die Referenz für die haftenden Wilds. Fairy House verwendet eigene Symbole, Chipwerte und Freispiele.
 
+### Symbolvorbilder
+
+- **Sternengruft:** ⌬ steht für die Gewinnstufe des Schatzsuchers, ✷ für die der Mumie, ◈ und ☾ für Statue und Skarabäus. ✧ übernimmt die Wild-, Scatter- und Bonusrolle des Buchs. Die beiden übrigen Symbole stehen für die Kartenränge. Die entsprechenden Linienwerte und Buch-Scatter folgen der [Book-of-Ra-Deluxe-Gewinntabelle](https://publicwin.ro/en/file/casino/nvmBookofRaDeluxe_en.pdf#page=3).
+- **Fairy House:** ❂ übernimmt die Wild-Rolle der Fee, ❁ die Freispielrolle des Marienkäfers. ☾, ♧ und ♢ stehen in unserem Spiel für Hufeisen, Kleeblatt und Zaubertrank. Die öffentlich zugänglichen [Spielregeln](https://www.winwin.at/spielen/spielbibliothek/fairy-fortunes) nennen diese Figuren, geben aber keine überprüfbaren Auszahlungen je Kombination an. Die Chipwerte sind eigene Spielwerte.
+- **Kleeblatt-Labor:** Die 7 ist das stärkste Liniensymbol, ☘ übernimmt die Hold-and-Spin-Rolle und ♥ ist ein eigenes Liniensymbol. Die Referenz für die Symbolhierarchie und die zugeordneten Frucht-, Glocken- und Siebener-Auszahlungen ist [Clover Cash Red Hot Burning](https://www.winwin.at/spielen/spielbibliothek/clover-cash-red-hot-burning) samt [Gewinntabelle der Clover-Link-Variante](https://cdn-sp.kertn.net/assets/cms/App_Data/20e8c524-e223-48de-9382-7401c87cd065/PDFs/GameRules/Novomatic%28Greentube%29/GameRulesEN/50RedHotBurningCloverLink.pdf#page=3).
+
 ## Lokal starten
 
 Du brauchst Node.js ab Version 22.13.

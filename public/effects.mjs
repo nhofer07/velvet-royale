@@ -147,6 +147,7 @@ export const cloverJackpotOdds={scale:1_000_000,major:1,minor:50,mini:1000,red:2
 export const cloverJackpotChips={grand:50000,major:5000,minorCap:5000,miniCap:1000}
 export const cloverPrizeColors={cash:'#66e58b',mini:'#c4ff63',minor:'#58a7ff',major:'#bd8bff',red:'#ff596b'}
 export const defaultCabinetGame='vault'
+export const cabinetSelection=['vault','fairy','reef','citadel','midnight','neon']
 export const bookPaylines=[
   [1,1,1,1,1],[0,0,0,0,0],[2,2,2,2,2],[0,1,2,1,0],[2,1,0,1,2],
   [0,0,1,2,2],[2,2,1,0,0],[1,0,0,0,1],[1,2,2,2,1],[0,1,1,1,2]
@@ -155,19 +156,21 @@ export const cabinetGames={
   vault:{
     details:["Drei ✧ starten zehn Freispiele.","Das gewählte Bonussymbol füllt seine Walzen.","Es kann auch auf nicht benachbarten Walzen auszahlen."],
     title:'Sternengruft', mark:'✷', tone:'#ffd78e', backdrop:'#33233d',
-    label:'10 Linien · Freispiele', lines:10, payoutScale:.875, topSymbols:['☾','✷','◈','⌬'],
-    twoPayouts:[.8,2.4,9,26], payouts:[2.4,7,26],
-    symbolPayouts:{'⌬':[3,16,85,420]},
-    scatter:'✧',scatterPay:[1,5,50],
-    symbolColors:{'☾':'#f3d16f','✷':'#ff9369','◈':'#72d6ff','⌬':'#bc91ff','✦':'#ff8fd0','△':'#9af0cb','✧':'#fff3b0'},
-    symbols:['☾','✷','◈','⌬','✦','☾','△','✷','◈','☾','✷','◈','⌬','✦','☾','△','✷','◈','☾','✧'],
+    label:'10 Linien · Freispiele', lines:10, topSymbols:['☾','✷','◈','⌬'],
+    twoPayouts:[5,30,100,750], payouts:[5,25,100],
+    symbolPayouts:{'⌬':[10,100,1000,5000],'✷':[5,40,400,2000],'✦':[5,40,150],'✶':[5,40,150]},
+    references:['⌬ Schatzsucher · ✷ Mumie · ◈ Statue · ☾ Skarabäus','✦ / △ / ✶ / ◇ / ⬠ Kartenränge · ✧ Buch (Wild und Scatter)'],
+    wild:'✧', scatter:'✧',scatterPay:[2,20,200],
+    symbolColors:{'☾':'#f3d16f','✷':'#ff9369','◈':'#72d6ff','⌬':'#bc91ff','✦':'#ff8fd0','△':'#9af0cb','✶':'#ecd897','◇':'#b1cef0','⬠':'#eea8ad','✧':'#fff3b0'},
+    symbols:['☾','✦','△','◇','✷','✶','⬠','✦','◈','△','◇','✶','⌬','⬠','✦','△','◇','✶','⬠','✧'],
     rules:['Hohe Symbole zahlen ab 2 gleichen auf einer Gewinnlinie','Niedrige Symbole zahlen ab 3 gleichen von links','3+ ✧ geben 10 Freispiele mit zufällig gewähltem Bonussymbol','Das Bonussymbol expandiert auf ganze Walzen und zahlt auf gespielten Linien in beliebiger Position']
   },
   fairy:{
     details:["Drei ❁ starten acht Freispiele.","In Freispielen füllen Wilds ihre ganze Walze.","Die Walze bleibt bis zum Ende der Freispiele wild."],
     title:'Fairy House', mark:'❂', tone:'#b9e8ff', backdrop:'#24234e',
     label:'10 Linien · Haftende Wilds', lines:10, wild:'❂', scatter:'❁',
-    freeGames:8, payouts:[1.7,6,19], symbolPayouts:{'♢':[5,12,35],'❀':[2.6,10,42]},
+    freeGames:8, payouts:[1.7,6,19], symbolPayouts:{'♢':[5,12,35],'☾':[3.5,9,24],'♧':[4,11,30],'❀':[2.6,10,42]},
+    references:['☾ Hufeisen · ♧ Kleeblatt · ♢ Zaubertrank','❂ Fee (Wild) · ❁ Marienkäfer (Freispiele)'],
     symbols:['♢','☾','♧','❂','♢','✿','☾','❁','♧','♢','❀','☾','✿','♧','♢','❀'],
     symbolColors:{'❂':'#fff0ae','❁':'#ffc4e3','♢':'#a7c7ff','☾':'#f8dd9a','♧':'#a8eebc','✿':'#ffc3fb','❀':'#aaeefa'},
     rules:['3+ ❁ starten 8 Freispiele.','❂ ersetzt normale Symbole auf Walze 2–4.','Im Bonus füllt ❂ die ganze Walze und bleibt bis zum Ende haften.','Je Linie zählt die beste Kombination ab drei Symbolen.','3 / 4 / 5 gleiche: 1,7 / 6 / 19× Linieneinsatz.','♢ zahlt 5 / 12 / 35× Linieneinsatz.','❀ zahlt 2,6 / 10 / 42× Linieneinsatz.']
@@ -234,9 +237,10 @@ export const cabinetGames={
     title:'Kleeblatt-Labor', mark:'☘', tone:'#a5edb5', backdrop:'#173c2c',
     label:'10 Linien · Lock & Win', dedicated:true, scatter:'☘',
     lockTrigger:5, lockRespins:3,
-    lines:10, topSymbols:['✦','◈','♥'], twoPayouts:[.6,1.9,6.5,21], symbolPayouts:{'♥':[2,3.8,10,36]},
+    lines:10, topSymbols:['♥','7'], twoPayouts:[5,20,100,1500], symbolPayouts:{'♥':[2,3.8,10,36],'◈':[15,50,250],'✿':[15,50,250],'✦':[10,25,100]},
+    references:['7 Sieben · ✦ Glocke · ◈ Trauben · ✿ Melone · ◇ Pflaume','☘ Lock-&-Win-Kleeblatt · ♥ eigene Gewinnfigur'],
     symbolColors:{'☘':'#66e58b','✦':'#ffd166','◈':'#58a7ff','♥':'#ff6b81','7':'#f8f6ff','✿':'#e884ff','◇':'#f4bd62'},
-    payouts:[3.5,8,22],
+    payouts:[5,15,50],
     symbols:cloverSymbols,
     rules:['Hohe Symbole zahlen ab 2 gleichen auf einer Gewinnlinie','Zwei Herzen zahlen 2× Linieneinsatz','Niedrige Symbole zahlen ab 3 gleichen von links','5+ Kleeblätter starten Lock & Win mit 3 Respins; neue Treffer setzen sie zurück','Unter 5 gibt es weder Kleeblattwerte noch eine Jackpot-Auszahlung','Wert-Kleeblätter werden nur im Feature gesammelt; bei 15 verdoppelt sich die Summe']
   }
@@ -277,15 +281,25 @@ export function cabinetAnticipation(id,stops,featureSpin){
   return null
 }
 export function cabinetDelay(lane,anticipation){
-  return anticipation!=null&&lane>anticipation?600+(lane-anticipation-1)*180:0
+  return anticipation!=null&&lane>anticipation?(lane-anticipation)*(2000-156):0
 }
 export function cabinetStep(t,lane,from,to,size,anticipation=null){
   const start=lane*55, stop=1240+lane*156
   const delay=cabinetDelay(lane,anticipation)
-  const cue=delay?1240+anticipation*156:stop
-  const runTime=!delay||t<=cue?t:cue+(t-cue)*(stop-cue)/(stop-cue+delay||1)
-  const progress=clamp((runTime-start)/(stop-start))
-  return from+((3+lane)*size+mod(to-from,size))*(1-(1-progress)**2)
+  const travel=(3+lane)*size+mod(to-from,size)
+  const normalStep=t=>travel*(1-(1-clamp((t-start)/(stop-start)))**2)
+  if(!delay) return from+normalStep(t)
+  const cue=1240+anticipation*156
+  if(t<=cue) return from+normalStep(t)
+  const cruiseSpeed=size/300
+  const brake=420
+  const duration=stop+delay-cue
+  const cueStep=normalStep(cue)
+  const extraTurns=Math.max(0,Math.round((cueStep+cruiseSpeed*(duration-brake/2)-travel)/size))
+  const distance=travel+extraTurns*size-cueStep
+  const elapsed=clamp((t-cue)/duration)*duration
+  const braking=Math.max(0,elapsed-duration+brake)
+  return from+cueStep+distance*(elapsed-braking*braking/(2*brake))/(duration-brake/2)
 }
 export function cabinetPaylines(id) {
   const spec=cabinetGames[id]
@@ -355,7 +369,7 @@ export function cabinetWins(id,grid,bonusSymbol,baseGrid=grid){
       }
     }
     if(!candidates.length) return []
-    const best=candidates.reduce((highest,candidate)=>candidate.multiplier>highest.multiplier?candidate:highest)
+    const best=candidates.reduce((highest,candidate)=>candidate.multiplier>=highest.multiplier?candidate:highest)
     return [{...best,line:lineIndex}]
   })
   if(spec.scatter&&spec.scatterPay){

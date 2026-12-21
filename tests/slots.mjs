@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {symbols,cabinetGames,cabinetGrid,cabinetWins,cabinetPayout,cabinetWinPayout,bookPaylines,cabinetAnticipation,cabinetDelay,cabinetStep,reelMs,cloverFeaturePayout,cloverJackpotChips,cloverJackpotOdds,cloverPrize,cloverPrizeAverage,cloverPrizeKind,cloverPrizeValue,lockCloverGrid,classicMultiplier,vaultAward,cabinetDisplaySymbol,expandCabinetSymbol} from '../public/effects.mjs'
+import {symbols,cabinetGames,cabinetSelection,cabinetGrid,cabinetWins,cabinetPayout,cabinetWinPayout,bookPaylines,cabinetAnticipation,cabinetDelay,cabinetStep,reelMs,cloverFeaturePayout,cloverJackpotChips,cloverJackpotOdds,cloverPrize,cloverPrizeAverage,cloverPrizeKind,cloverPrizeValue,lockCloverGrid,classicMultiplier,vaultAward,cabinetDisplaySymbol,expandCabinetSymbol} from '../public/effects.mjs'
 import {newState,gameAction,collectSlot} from '../src/games.mjs'
 let total=0,hits=0
 for(const a of symbols)for(const b of symbols)for(const c of symbols){
@@ -16,7 +16,8 @@ for(let n=0;n<=5;n++)assert.equal(vaultAward(scatters(n)),n>=3?10:0)
 assert.equal(vaultAward([['✧','✧','✧','☾','☾'],Array(5).fill('☾'),Array(5).fill('☾')]),10)
 const moonLine=[Array(5).fill('☾'),['△','◈','△','◈','△'],['◈','△','◈','△','◈']]
 const moonWins=cabinetWins('vault',moonLine)
-assert.ok(moonWins.some(win=>win.multiplier===22.75))
+assert.ok(moonWins.some(win=>win.multiplier===750))
+assert.deepEqual(cabinetSelection,['vault','fairy','reef','citadel','midnight','neon'])
 assert.equal(bookPaylines.length,10)
 assert.equal(cabinetGames.vault.lines,10)
 assert.equal(cabinetGames.clover.lines,10)
@@ -28,7 +29,7 @@ const expandedScreenshotGrid=[
 const expandedScreenshotWins=cabinetWins('vault',expandedScreenshotGrid,'✦')
 assert.equal(expandedScreenshotWins.length,10)
 assert.ok(expandedScreenshotWins.every(win=>win.expandedSymbol&&win.cells.length===3))
-assert.equal(cabinetWinPayout('vault',50,expandedScreenshotWins),105)
+assert.equal(cabinetWinPayout('vault',50,expandedScreenshotWins),250)
 const expandedWinningGrid=expandCabinetSymbol([
   ['✦','7','7','7','7'],
   ['7','✦','7','7','7'],
@@ -50,18 +51,20 @@ const moonPair=cabinetWins('vault',[
   ['△','7','◈','7','△'],
   ['✦','◈','△','◈','☾']
 ])
-assert.ok(moonPair.some(win=>win.cells.includes(0)&&win.cells.includes(1)&&win.multiplier===.8*.875))
-assert.equal(cabinetWinPayout('vault',100,moonWins.filter(win=>win.multiplier===22.75).slice(0,1)),227.5)
-for(const [count,expected] of [[2,6.5],[3,35],[4,186],[5,919]]){
+assert.ok(moonPair.some(win=>win.cells.includes(0)&&win.cells.includes(1)&&win.multiplier===5))
+assert.equal(cabinetWinPayout('vault',100,moonWins.filter(win=>win.multiplier===750).slice(0,1)),7500)
+for(const [count,expected] of [[2,25],[3,250],[4,2500],[5,12500]]){
   const premiumLine=Array.from({length:5},(_,index)=>index<count?'⌬':'△')
   const wins=cabinetWins('vault',[premiumLine,Array(5).fill('✧'),Array(5).fill('✧')])
   assert.equal(cabinetWinPayout('vault',25,wins.filter(win=>win.line===1)),expected)
 }
+const bookWild=cabinetWins('vault',[['✧','⌬','⌬','△','✦'],['△','✦','☾','✷','◈'],['✦','△','✷','◈','⌬']])
+assert.ok(bookWild.some(win=>win.line===1&&win.cells.length===3&&win.multiplier===100))
 const bookScatter=cabinetWins('vault',[
   ['✧','✧','✧','△','✦'],['△','✦','☾','✷','◈'],['✦','△','✷','◈','⌬']
 ]).find(win=>win.kind==='scatter')
-assert.equal(bookScatter?.multiplier,.875)
-assert.equal(cabinetWinPayout('vault',100,[bookScatter]),87.5)
+assert.equal(bookScatter?.multiplier,2)
+assert.equal(cabinetWinPayout('vault',100,[bookScatter]),200)
 assert.equal(cabinetPayout('vault',100,5),500)
 assert.equal(cabinetPayout('clover',100,5),500)
 assert.equal(cabinetWinPayout('vault',50,[{multiplier:1}]),5)
@@ -76,6 +79,10 @@ const heartPair=cabinetWins('clover',[
   ['♥','♥','7','✦','◇'],['7','✦','◈','♥','◇'],['✦','◈','♥','◇','7']
 ]).filter(win=>win.line===1)
 assert.equal(cabinetWinPayout('clover',25,heartPair),5)
+const cloverSevenPair=cabinetWins('clover',[
+  ['7','7','✦','♥','◇'],['✦','◈','♥','◇','7'],['◈','♥','◇','7','✦']
+]).filter(win=>win.line===1)
+assert.equal(cabinetWinPayout('clover',25,cloverSevenPair),12.5)
 assert.equal(cloverPrize(25,.05),1)
 assert.equal(cloverPrize(25,.1),3)
 assert.equal(cloverPrizeValue('cash',50,.2),10)
@@ -114,8 +121,16 @@ assert.equal(cabinetAnticipation('vault',nearBonus,false),1)
 assert.equal(cabinetAnticipation('vault',[19,10,10,10,10],false),null)
 assert.equal(cabinetDelay(1,1),0)
 assert.ok(cabinetDelay(4,1)>cabinetDelay(2,1))
-assert.ok(cabinetStep(reelMs,4,0,10,20,1)<cabinetStep(reelMs,4,0,10,20))
-assert.equal(cabinetStep(reelMs+cabinetDelay(4,1),4,0,10,20,1),150)
+const endOfLastReel=reelMs+cabinetDelay(4,1)
+assert.ok(cabinetStep(reelMs+200,4,0,10,20,1)>cabinetStep(reelMs,4,0,10,20,1))
+assert.ok(cabinetStep(endOfLastReel-100,4,0,10,20,1)<cabinetStep(endOfLastReel,4,0,10,20,1))
+assert.equal(cabinetStep(endOfLastReel,4,0,10,20,1)%20,10)
+assert.equal(cabinetDelay(3,1)-cabinetDelay(2,1)+156,2000)
+const mummyGrid=[['✷','✷','✷','△','✦'],['△','✦','☾','✷','◈'],['✦','△','✷','◈','⌬']]
+const mummyLine=cabinetWins('vault',mummyGrid).filter(win=>win.line===1)
+assert.equal(cabinetWinPayout('vault',50,mummyLine),200)
+assert.equal(cabinetWinPayout('vault',100,mummyLine),400)
+
 const expansion=expandCabinetSymbol([['☾','✷','☾'],['△','✷','✦'],['✦','◈','☾']],'✷')
 assert.deepEqual(expansion.expanded,[1])
 assert.deepEqual(expansion.grid,[['☾','✷','☾'],['△','✷','✦'],['✦','✷','☾']])

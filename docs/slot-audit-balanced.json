@@ -20,20 +20,20 @@
   {
     "variant": "vault",
     "paidRounds": 250000,
-    "paidHit": 0.704276,
-    "paidNetWin": 0.054896,
-    "paidBreakEven": 0.002144,
-    "bonusTrigger": 0.025828,
-    "featureRounds": 78556,
-    "cycleNetWin": 0.063012,
-    "cycleBreakEven": 0.002144,
-    "rtp": 1.6072879200006145,
+    "paidHit": 0.39994,
+    "paidNetWin": 0.15934,
+    "paidBreakEven": 0.093472,
+    "bonusTrigger": 0.02706,
+    "featureRounds": 83169,
+    "cycleNetWin": 0.15934,
+    "cycleBreakEven": 0.093472,
+    "rtp": 3.310238,
     "rtpCI95": [
-      1.5608408525149706,
-      1.6537349874862584
+      3.2223509801773353,
+      3.3981250198226647
     ],
-    "sd": 11.848741705521416,
-    "max": 537.84
+    "sd": 22.420158118026645,
+    "max": 2017.5
   },
   {
     "variant": "reef",
@@ -181,38 +181,38 @@
   },
   {
     "variant": "clover",
-    "paidRounds": 250000,
-    "paidHit": 0.421684,
-    "paidNetWin": 0.022388,
-    "paidBreakEven": 0.001788,
-    "bonusTrigger": 0.05074,
-    "featureRounds": 109086,
-    "cycleNetWin": 0.072624,
-    "cycleBreakEven": 0.001608,
-    "rtp": 1.0419111199998576,
+    "paidRounds": 500000,
+    "paidHit": 0.3317,
+    "paidNetWin": 0.121198,
+    "paidBreakEven": 0.034664,
+    "bonusTrigger": 0.049924,
+    "featureRounds": 213695,
+    "cycleNetWin": 0.16959,
+    "cycleBreakEven": 0.03212,
+    "rtp": 1.3655467200002205,
     "rtpCI95": [
-      1.0248389981650268,
-      1.0589832418346885
+      1.3511374927272062,
+      1.3799559472732348
     ],
-    "sd": 4.355133121130351,
-    "max": 214.2
+    "sd": 5.198399141023735,
+    "max": 180.5
   },
   {
     "variant": "fairy",
     "paidRounds": 250000,
-    "paidHit": 0.424464,
-    "paidNetWin": 0.100792,
-    "paidBreakEven": 0.010876,
-    "bonusTrigger": 0.049332,
-    "featureRounds": 98664,
-    "cycleNetWin": 0.1478,
-    "cycleBreakEven": 0.010856,
-    "rtp": 1.973847279999834,
+    "paidHit": 0.422496,
+    "paidNetWin": 0.122056,
+    "paidBreakEven": 0.010848,
+    "bonusTrigger": 0.049124,
+    "featureRounds": 98248,
+    "cycleNetWin": 0.167864,
+    "cycleBreakEven": 0.010804,
+    "rtp": 2.2602232000003086,
     "rtpCI95": [
-      1.9383122696161779,
-      2.00938229038349
+      2.219886741075839,
+      2.300559658924778
     ],
-    "sd": 9.06505366930003,
-    "max": 136.46
+    "sd": 10.289912990936083,
+    "max": 157.5
   }
 ]

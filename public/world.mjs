@@ -1,7 +1,7 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
 import {prepareHumans,loadFabrics,loadHeads,loadPortraits} from '/humans.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetPaylines,cabinetStep,cabinetDisplaySymbol,cloverPrizeColors,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetSelection,cabinetPaylines,cabinetStep,cabinetDisplaySymbol,cloverPrizeColors,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 const modelResponse=await fetch('/humans.json')
 if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
@@ -358,7 +358,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       cabinet.info=group(s,0,0,0)
       const display=new T.MeshBasicMaterial({map:cabinetScreen.texture})
       mesh(cabinet.game,new T.PlaneGeometry(1.025,.545),display,0,1.51,.464)
-      const cabinetEntries=Object.keys(cabinetGames).filter(id=>!cabinetGames[id].dedicated)
+      const cabinetEntries=cabinetSelection
       const menuRows=Math.ceil(cabinetEntries.length/3)
       const menuCanvas=canvasTexture(900,480,(c,w,h)=>{
         c.fillStyle='#0c1520';c.fillRect(0,0,w,h)
@@ -546,7 +546,10 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     c.fillText(`3 / 4 / 5: ${formatPays(spec.payouts)}×`,rightX,194)
     c.fillText('Höchster Gewinn je Linie zählt.',rightX,226)
     c.fillText('Spin-Einsatz / 10 je Linie.',rightX,248)
-    if(id==='clover') c.fillText('♥: 2 / 3,8 / 10 / 36× Linieneinsatz.',rightX,268,rightW)
+    if(id==='clover'){
+      c.fillText('♥: 2 / 3,8 / 10 / 36× Linieneinsatz.',rightX,268,rightW)
+      c.fillText(`7: ${formatPays(spec.twoPayouts)}× Linieneinsatz.`,rightX,332,rightW)
+    }
     if(spec.scatter&&spec.scatterPay){
       c.fillStyle=spec.symbolColors?.[spec.scatter]??spec.tone
       c.fillText(`Scatter ${spec.scatter}: ab 3`,rightX,286)
@@ -561,7 +564,8 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     if(id==='vault'){
       c.fillText('3+ Bücher: 10 Freispiele.',rightX,350)
       c.fillText('Bonussymbol: 2 hohe / 3 niedrige.',rightX,374,rightW)
-      c.fillText('⌬: 2,625 / 14 / 74,375 / 367,5×',rightX,398,rightW)
+      c.fillText(`⌬: ${formatPays(spec.symbolPayouts['⌬'])}×`,rightX,398,rightW)
+      c.fillText(`✷: ${formatPays(spec.symbolPayouts['✷'])}×`,rightX,422,rightW)
     }else{
       c.fillText('5+ Kleeblätter: Lock & Win.',rightX,350)
       c.fillText('3 Respins · bei 15: Summe ×2',rightX,374)
@@ -582,7 +586,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     c.fillText(spec.title+' · BESONDERHEITEN',w/2,h*.14,w*.92)
     c.font='700 76px Georgia';c.fillText(spec.mark,w/2,h*.35)
     c.fillStyle='#f8eddb';c.font='650 23px system-ui'
-    spec.details.forEach((line,index)=>c.fillText(line,w/2,h*.57+index*h*.12,w*.90))
+    const details=spec.references?[...spec.details,...spec.references]:spec.details
+    details.forEach((line,index)=>{
+      if(index===spec.details.length){c.fillStyle=spec.tone;c.font='650 19px system-ui'}
+      c.fillText(line,w/2,h*.52+index*h*.093,w*.90)
+    })
   }
   function cabinetPaytableMaterial(id,mode){
     const key=id+':'+mode
