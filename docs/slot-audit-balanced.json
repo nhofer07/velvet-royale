@@ -200,19 +200,19 @@
   {
     "variant": "fairy",
     "paidRounds": 250000,
-    "paidHit": 0.422496,
-    "paidNetWin": 0.122056,
-    "paidBreakEven": 0.010848,
-    "bonusTrigger": 0.049124,
-    "featureRounds": 98248,
-    "cycleNetWin": 0.167864,
-    "cycleBreakEven": 0.010804,
-    "rtp": 2.2602232000003086,
+    "paidHit": 0.421976,
+    "paidNetWin": 0.124988,
+    "paidBreakEven": 0.05874,
+    "bonusTrigger": 0.049168,
+    "featureRounds": 98336,
+    "cycleNetWin": 0.17082,
+    "cycleBreakEven": 0.056804,
+    "rtp": 2.380488000000159,
     "rtpCI95": [
-      2.219886741075839,
-      2.300559658924778
+      2.3390884066870923,
+      2.421887593313226
     ],
-    "sd": 10.289912990936083,
-    "max": 157.5
+    "sd": 10.561120743129353,
+    "max": 161
   }
 ]

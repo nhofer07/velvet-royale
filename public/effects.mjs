@@ -169,11 +169,11 @@ export const cabinetGames={
     details:["Drei ❁ starten acht Freispiele.","In Freispielen füllen Wilds ihre ganze Walze.","Die Walze bleibt bis zum Ende der Freispiele wild."],
     title:'Fairy House', mark:'❂', tone:'#b9e8ff', backdrop:'#24234e',
     label:'10 Linien · Haftende Wilds', lines:10, wild:'❂', scatter:'❁',
-    freeGames:8, payouts:[1.7,6,19], symbolPayouts:{'♢':[5,12,35],'☾':[3.5,9,24],'♧':[4,11,30],'❀':[2.6,10,42]},
+    freeGames:8, payouts:[5,6,19], symbolPayouts:{'♢':[5,12,35],'☾':[5,9,24],'♧':[5,11,30],'❀':[5,10,42]},
     references:['☾ Hufeisen · ♧ Kleeblatt · ♢ Zaubertrank','❂ Fee (Wild) · ❁ Marienkäfer (Freispiele)'],
     symbols:['♢','☾','♧','❂','♢','✿','☾','❁','♧','♢','❀','☾','✿','♧','♢','❀'],
     symbolColors:{'❂':'#fff0ae','❁':'#ffc4e3','♢':'#a7c7ff','☾':'#f8dd9a','♧':'#a8eebc','✿':'#ffc3fb','❀':'#aaeefa'},
-    rules:['3+ ❁ starten 8 Freispiele.','❂ ersetzt normale Symbole auf Walze 2–4.','Im Bonus füllt ❂ die ganze Walze und bleibt bis zum Ende haften.','Je Linie zählt die beste Kombination ab drei Symbolen.','3 / 4 / 5 gleiche: 1,7 / 6 / 19× Linieneinsatz.','♢ zahlt 5 / 12 / 35× Linieneinsatz.','❀ zahlt 2,6 / 10 / 42× Linieneinsatz.']
+    rules:['3+ ❁ starten 8 Freispiele.','❂ ersetzt normale Symbole auf Walze 2–4.','Im Bonus füllt ❂ die ganze Walze und bleibt bis zum Ende haften.','Je Linie zählt die beste Kombination ab drei Symbolen.','3 / 4 / 5 gleiche: 5 / 6 / 19× Linieneinsatz.','♢ zahlt 5 / 12 / 35× Linieneinsatz.','❀ zahlt 5 / 10 / 42× Linieneinsatz.']
   },
   reef:{
     details:["Ab vier gleichen Symbolen zahlt eine Gruppe.","Zeichen müssen waagerecht oder senkrecht verbunden sein."],

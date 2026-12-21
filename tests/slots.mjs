@@ -174,6 +174,11 @@ const fairyScreenshot=[
 const fairyScreenshotWins=cabinetWins('fairy',fairyScreenshot)
 assert.equal(fairyScreenshotWins.length,1)
 assert.equal(cabinetWinPayout('fairy',50,fairyScreenshotWins),25)
+for(const symbol of ['♢','☾','♧','✿','❀']){
+  const grid=[[symbol,symbol,symbol,'-','-'],Array(5).fill('-'),Array(5).fill('-')]
+  const line=cabinetWins('fairy',grid).filter(win=>win.line===1)
+  assert.equal(cabinetWinPayout('fairy',50,line),25)
+}
 const fairy=newState()
 fairy.freeFairy={bet:25,remaining:2,columns:[1,2,3],won:0}
 assert.equal(gameAction(fairy,{action:'slots',bet:100,variant:'fairy'}),undefined)
