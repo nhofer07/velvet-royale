@@ -296,7 +296,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   }
   const cabinetScreen=makeCabinetScreen(), cloverScreen=makeCabinetScreen()
   const animatedReels=Array.from({length:4},()=>[])
-  const slotLevers=[], slotHeaders=Array(4)
+  const slotLevers=[], slotHeaders=Array(4), slotControls=[]
   const reelPalette=['#397daa','#a82c35','#b37825','#3b3051','#317c61','#873c69']
   const symbolArt=symbols.map((letter,index)=>new T.MeshBasicMaterial({
     map:canvasTexture(192,134,(c,w,h)=>{
@@ -321,6 +321,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     box(s,1.25,.4,.68,0,2.07,-.04,purple)
     box(s,1.15,.31,.052,0,2.05,.319,aubergine)
     const secretMachine=i===1
+    const controls=slotControls[machineIndex]={}
     if(secretMachine){
       box(s,1.19,.385,.079,0,2.043,.328,rail)
       box(s,1.131,.325,.037,0,2.044,.367,polished)
@@ -334,6 +335,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       }
     }else if(cloverMachine){
       slotHeaders[machineIndex]=sign(s,'KLEEBLATT','LABOR','#a5edb5',0,2.056,.351,1.08,.334)
+      cabinet.cloverStatus=cabinetPanel(s,1.02,.083,0,1.866,.457,['LOCK & WIN'],'#a5edb5')
     }else slotHeaders[machineIndex]=sign(s,'ROYALE','SLOTS','#ffb4db',0,2.056,.351,1.08,.334)
     box(s,1.11,.63,.094,0,1.51,.338,polished)
     box(s,1.01,.55,.10,0,1.51,.388,rail)
@@ -387,7 +389,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         box(s,.231,.094,.048,x,1.132,.456,action==='spin'?teal:purple)
         const button=cabinetPanel(s,.225,.083,x,1.134,.484,[label],action==='spin'?'#d4ffcf':'#f5dba7')
         if(action==='bet-next') cabinet.bet=button
-        if(action==='spin') cabinet.startButton=button
+        if(action==='spin') controls.start=button
         actionBox(s,'slots',action,x,1.132,.487,.236,.103,.071).userData.chair='slots-2'
       }
 
@@ -416,9 +418,15 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     slotLevers[machineIndex]=lever
     actionBox(s,'slots','lever',.693,1.15,.135,.23,.48,.26).userData.chair='slots-'+machineIndex
     if(!secretMachine){
-      cabinetPanel(s,.40,.083,.0,1.139,.475,['START'],'#ffdeb4')
-      box(s,.44,.101,.042,0,1.138,.444,teal)
-      actionBox(s,'slots','spin',0,1.139,.478,.44,.11,.08).userData.chair='slots-'+machineIndex
+      const buttons=cloverMachine?[['help','INFO'],['bet-next','25 CHIPS'],['spin','START']]:[['bet-next','25 CHIPS'],['spin','START']]
+      buttons.forEach(([action,label],index)=>{
+        const x=(index-(buttons.length-1)/2)*.325
+        box(s,.305,.101,.042,x,1.138,.444,action==='spin'?teal:purple)
+        const button=cabinetPanel(s,.295,.083,x,1.139,.475,[label],'#ffdeb4')
+        if(action==='spin') controls.start=button
+        if(action==='bet-next') controls.bet=button
+        actionBox(s,'slots',action,x,1.139,.478,.31,.11,.08).userData.chair='slots-'+machineIndex
+      })
     }
     seat(slotStage,i*1.72,1.03,aubergine)
   }
@@ -647,11 +655,12 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     slotSpins.delete(machine)
     const result=spin.result
     const stake=Number.isFinite(result?.payout)?result.payout-result.net:0
-    if(!Number.isFinite(result?.net)||result.net<Math.max(200,stake*8)) return
     const header=slotHeaders[machine]
-    if(!header) return
+    if(!header||!Number.isFinite(result?.net)) return
     clearClassicWin(machine)
-    const idle=header.material
+    const idle=cabinetInk(['ROYALE SLOTS',`AUSZAHLUNG ${chipFormat.format(result.payout)} CHIPS`],'#ffb4db',1.08/.334)
+    header.material=idle
+    if(result.net<Math.max(200,stake*8)) return
     header.material=cabinetInk(['GROSSER GEWINN','+'+result.net.toLocaleString('de-AT')+' CHIPS'],'#ffe29e',1.08/.334).clone()
     classicWins.set(machine,{started:now,idle})
   }
@@ -684,6 +693,15 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     c.fillStyle='#fff5d5';c.font='800 82px system-ui';c.fillText('+'+(awarded||net).toLocaleString('de-AT'),0,24)
     c.fillStyle='#f9d99d';c.font='700 31px system-ui';c.fillText(awarded?(net>0?'+'+net.toLocaleString('de-AT')+' CHIPS GEWINN':'BONUS AKTIV'):'CHIPS GEWINN',0,95)
     c.restore()
+  }
+  function drawBonusTotal(c,w,h,title,total,subtitle){
+    c.fillStyle='#101724f2';c.fillRect(0,0,w,h)
+    c.strokeStyle='#d9ad64';c.lineWidth=3
+    c.beginPath();c.roundRect(w*.08,h*.12,w*.84,h*.76,22);c.stroke()
+    c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle='#ffdc8c';c.font='800 38px system-ui';c.fillText(title,w/2,h*.30,w*.76)
+    c.fillStyle='#fff5d5';c.font='800 76px system-ui';c.fillText(chipFormat.format(total)+' Chips',w/2,h*.52,w*.76)
+    c.fillStyle='#fae2ac';c.font='700 25px system-ui';c.fillText(subtitle,w/2,h*.72,w*.76)
   }
   function paintCabinet(t,id=cabinetGame){
     const spec=cabinetGames[id], result=cabinetResults[id],spin=cabinetSpins.get(id)
@@ -759,7 +777,12 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       })
       c.strokeStyle=spec.tone+'a0';c.lineWidth=4;c.stroke()
     }
-    if(cabinetCelebration?.variant===id) paintCabinetWin(performance.now(),id)
+    if(idle&&result?.featureComplete){
+      const subtitle=result.fullBoard?'VOLLES FELD · GESAMTGEWINN ×2':result.grandWon?'GRAND JACKPOT':'GESAMTGEWINN'
+      drawBonusTotal(c,w,h,'LOCK & WIN BEENDET',result.featureTotal,subtitle)
+    }else if(idle&&result?.freeTotal!=null){
+      drawBonusTotal(c,w,h,'FREISPIELE BEENDET',result.freeTotal,'GESAMTGEWINN')
+    }else if(cabinetCelebration?.variant===id) paintCabinetWin(performance.now(),id)
     texture.needsUpdate=true
   }
   function updateCabinetHeader(){
@@ -769,7 +792,8 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const subtitle=cabinetMode==='menu'?'SPIEL WÄHLEN':cabinetMode==='info'?'GEWINNTABELLE':cabinetMode==='details'?'BESONDERHEITEN':
       cabinetSpins.has(cabinetGame)?(cabinetFree?'FREISPIEL LÄUFT':'SPIEL LÄUFT'):
       cabinetBonusState?.remaining>0&&cabinetGame==='vault'?`${cabinetBonusState.symbol??'BONUS'} · ${cabinetBonusState.remaining} FREISPIELE`:
-      cabinetFree?cabinetFree+' FREISPIELE':result?.net>0?'GEWINN  +'+result.net+' CHIPS':spec.label
+      cabinetFree?cabinetFree+' FREISPIELE':result?.freeTotal!=null?'BONUS ABGERECHNET':
+      result?`AUSZAHLUNG ${chipFormat.format(result.payout)} CHIPS`:spec.label
     const balance=new Intl.NumberFormat('de-AT').format(cabinetCredit)
     cabinet.header.material=cabinetInk([title,subtitle],spec.tone,1.084/.228)
     cabinet.credit.material=cabinetInk(['GUTHABEN   '+balance+' CHIPS'],'#fae2ac',.95/.080)
@@ -793,8 +817,6 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     cabinet.game.visible=mode==='game'
     cabinet.menu.visible=mode==='menu'
     cabinet.info.visible=mode==='info'||mode==='details'
-    const startLabel=mode==='info'?'MEHR':mode==='details'?'GEWINNE':'START'
-    cabinet.startButton.material=cabinetInk([startLabel],'#d4ffcf',.225/.083)
     cabinet.frame.material.color.set(spec.tone)
     updateCabinetHeader()
     if(cabinet.info.visible) cabinet.rulePanel.material=cabinetPaytableMaterial(id,mode)
@@ -803,11 +825,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   function animateCabinet(result,age){
     const id=result.variant
     if(!Object.hasOwn(cabinetGames,id)||!result.stops) return
+    cabinetCelebration=null
     cabinetSpins.set(id,{from:cabinetStops[id],to:result.stops,started:performance.now()-age,frame:-1,anticipation:result.anticipation,duration:result.duration??reelMs})
     if(id==='clover'){
       cabinet.cloverFrame.material.color.set(cabinetGames.clover.tone)
     }else{
-      cabinetCelebration=null
       cabinetView(id,'game')
     }
     cabinetStops[id]=result.stops
@@ -1255,7 +1277,8 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
           const lever=action==='lever'?slotLevers[Number(chair.at(-1))]:null
           controlTouch={point:hit.point.clone(),lever,started:performance.now()}
         }
-        onTableAction(game,action==='lever'?'spin':action==='spin'&&chair==='slots-2'&&cabinet.info.visible?'more':action)
+        const infoControl=action==='spin'&&(chair==='slots-2'||chair==='slots-3')&&(cabinetMode==='info'||cabinetMode==='details')
+        onTableAction(game,action==='lever'?'spin':infoControl?'more':action)
       }
       return
     }
@@ -1701,7 +1724,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         paintCabinet(reelMs,id)
         const result=cabinetResults[id]
         const stake=(result?.payout??0)-(result?.net??0)
-        if(result?.awarded||result?.net>=Math.max(200,stake*8))
+        if(!result?.featureComplete&&result?.freeTotal==null&&(result?.awarded||result?.net>=Math.max(200,stake*8)))
           cabinetCelebration={variant:id,awarded:result.awarded,net:result.net,started:now,frame:-1}
         if(id===cabinetGame) updateCabinetHeader()
       }else if(frame!==spin.frame){
@@ -2061,9 +2084,23 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       cabinetCredit=value
       updateCabinetHeader()
     },
+    setSlotControls(chair,value,canReset){
+      const controls=slotControls[Number(chair.at(-1))]
+      if(!controls) return
+      const info=chair==='slots-2'||chair==='slots-3'
+      const label=info&&cabinetMode==='info'?'MEHR':info&&cabinetMode==='details'?'GEWINNE':canReset?'NEUSTART':'START'
+      const ratio=chair==='slots-2'?.225/.083:.295/.083
+      controls.start.material=cabinetInk([label],'#d4ffcf',ratio)
+      if(controls.bet&&chair!=='slots-3') controls.bet.material=cabinetInk([value+' CHIPS'],'#ffdeb4',ratio)
+    },
     setCabinetBet(value,free,bonus,id=cabinetGame){
       if(id==='clover'){
-        cabinet.cloverFrame.material.color.set(cabinetGames.clover.tone)
+        const result=cabinetResults.clover, spin=cabinetSpins.has('clover')
+        const held=Object.values(bonus?.values??{}).reduce((sum,value)=>sum+value,0)
+        const label=spin?'WALZEN DREHEN':free?`LOCK & WIN · ${free} RESPINS · ${chipFormat.format(held)} CHIPS`:
+          result&&!result.featureComplete?`AUSZAHLUNG ${chipFormat.format(result.payout)} CHIPS`:'LOCK & WIN'
+        cabinet.cloverStatus.material=cabinetInk([label],'#a5edb5',1.02/.083)
+        slotControls[3].bet.material=cabinetInk([free?`${free} RESPINS`:value+' CHIPS'],'#ffdeb4',.295/.083)
         return
       }
       cabinetBonusState=bonus
