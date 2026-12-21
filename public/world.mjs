@@ -18,7 +18,10 @@ export const stations={
 }
 export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTableAction,onLook,onView,onSmoke,onPosition}) {
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.65))
+  const maxPixelRatio=Math.min(window.devicePixelRatio||1,1.45)
+  const minPixelRatio=Math.min(maxPixelRatio,.85)
+  let pixelRatio=maxPixelRatio, frameAverage=16.7, nextQualityCheck=0
+  renderer.setPixelRatio(pixelRatio)
   renderer.toneMapping=T.ACESFilmicToneMapping
   renderer.toneMappingExposure=1.13
   renderer.outputColorSpace=T.SRGBColorSpace
@@ -1348,10 +1351,23 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       clearStake(stake,immediate);sharedStakes.delete(id)
     }
   }
+  const cameraFrustum=new T.Frustum(), viewProjection=new T.Matrix4()
+  const dancerBounds=new T.Sphere(new T.Vector3(),1.42)
   renderer.setAnimationLoop(()=>{
-    const dt=Math.min(.045,clock.getDelta());elapsed+=dt
+    const frame=clock.getDelta()
+    const dt=Math.min(.045,frame);elapsed+=dt
     const {o,circle}=player
     const now=performance.now()
+    if(frame>0&&frame<.1) frameAverage+=(frame*1000-frameAverage)*.06
+    if(now>=nextQualityCheck){
+      const adjusted=frameAverage>25?Math.max(minPixelRatio,pixelRatio-.15):
+        frameAverage<17.5?Math.min(maxPixelRatio,pixelRatio+.075):pixelRatio
+      if(adjusted!==pixelRatio){
+        pixelRatio=adjusted
+        renderer.setPixelRatio(pixelRatio)
+      }
+      nextQualityCheck=now+1400
+    }
     const modal=modalOpen()
     if(!modal&&!tableTop){
       if(keys.has('arrowleft')) viewYaw+=dt*1.8
@@ -1624,10 +1640,16 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       }else controlTouch=null
     }
     actors.firstPerson(gesture,tableTop,interaction)
+    const view=activeCamera()
+    view.updateMatrixWorld()
+    cameraFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse))
     dancers.forEach(({figure,pole,label,anchor},index)=>{
       if(index===loungeVisit?.index) label.hidden=true
       else if(index!==escort?.index){
-        figure.o.visible=true;figure.body.rotation.y=0;figure.gait=null
+        dancerBounds.center.set(pole.x,1.08,pole.z)
+        figure.o.visible=!avatarPreview&&cameraFrustum.intersectsSphere(dancerBounds)
+        if(!figure.o.visible){label.hidden=true;return}
+        figure.body.rotation.y=0;figure.gait=null
         actors.dance(figure,(now-revueStarted)/1000,pole,revueFloor,index,poleRadius)
         if(canTalkTo(index)) project(label,anchor)
         else label.hidden=true
