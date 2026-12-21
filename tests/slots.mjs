@@ -26,10 +26,17 @@ const expandedScreenshotGrid=[
   ['△','✷','✦','✦','✦'],
   ['☾','△','✦','✦','✦']
 ]
-const expandedScreenshotWins=cabinetWins('vault',expandedScreenshotGrid,'✦')
-assert.equal(expandedScreenshotWins.length,10)
-assert.ok(expandedScreenshotWins.every(win=>win.expandedSymbol&&win.cells.length===3))
-assert.equal(cabinetWinPayout('vault',50,expandedScreenshotWins),250)
+const expandedBefore=[
+  ['✷','✷','✷','✦','△'],
+  ['△','✷','✦','☾','✦'],
+  ['☾','△','✷','✧','◈']
+]
+const expandedAfter=expandCabinetSymbol(expandedBefore,'✦',3)
+const expandedScreenshotWins=cabinetWins('vault',expandedAfter.grid,'✦',expandedBefore)
+const displayedLine=expandedScreenshotWins.filter(win=>win.line===1)
+assert.ok(displayedLine.some(win=>!win.expandedSymbol&&win.multiplier===40))
+assert.ok(displayedLine.some(win=>win.expandedSymbol&&win.multiplier===5))
+assert.equal(cabinetWinPayout('vault',50,displayedLine),225)
 const expandedWinningGrid=expandCabinetSymbol([
   ['✦','7','7','7','7'],
   ['7','✦','7','7','7'],
@@ -154,6 +161,12 @@ for(const variant of Object.keys(cabinetGames)){
   assert.equal(collectSlot(s,Infinity),true)
   assert.equal(s.chips,starting-25+payout)
   assert.equal(collectSlot(s,Infinity),false)
+}
+for(const variant of [undefined,'vault','fairy','clover']){
+  const highStake=newState();highStake.chips=10000
+  assert.equal(gameAction(highStake,{action:'slots',bet:10000,variant}),undefined)
+  assert.equal(highStake.chips,0)
+  if(variant) assert.equal(highStake.last.bet,10000)
 }
 let testedUntriggeredCloverSpin=false
 for(let attempt=0;attempt<100&&!testedUntriggeredCloverSpin;attempt++){

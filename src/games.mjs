@@ -1,4 +1,4 @@
-import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,cabinetWinPayout,cloverFeaturePayout,cloverJackpotOdds,cloverPrizeKind,cloverPrizeValue,lockCloverGrid,cloverValueMultipliers,classicMultiplier,vaultAward,expandCabinetSymbol,wheelMs,reelMs,cabinetAnticipation,cabinetDelay} from '../public/effects.mjs'
+import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,slotDenominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,cabinetWinPayout,cloverFeaturePayout,cloverJackpotOdds,cloverPrizeKind,cloverPrizeValue,lockCloverGrid,cloverValueMultipliers,classicMultiplier,vaultAward,expandCabinetSymbol,wheelMs,reelMs,cabinetAnticipation,cabinetDelay} from '../public/effects.mjs'
 
 export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, pendingSlot:null, freeVault:null, freeFairy:null, cloverFeature:null, last:null, nutrition:nutritionAt({})})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
@@ -60,11 +60,13 @@ const finish = (s, game, bet, payout, detail) => {
 function finishSlots(s,bet,payout,detail){
   const at=Date.now()
   const anticipation=cabinetAnticipation(detail.variant,detail.stops,detail.featureSpin||detail.variant==='fairy'&&detail.free)
-  const duration=reelMs+cabinetDelay(4,anticipation)
+  const reelsDuration=reelMs+cabinetDelay(4,anticipation)
+  const expansionAt=detail.baseGrid?reelsDuration+560:null
+  const duration=expansionAt==null?reelsDuration:expansionAt+680
   s.pendingSlot={payout,until:at+duration}
   s.rounds++
   if(payout>bet) s.wins++
-  s.last={game:'slots',net:payout-bet,payout,...detail,at,anticipation,duration}
+  s.last={game:'slots',net:payout-bet,payout,...detail,at,anticipation,duration,reelsDuration,expansionAt}
 }
 export function collectSlot(s,now=Date.now()){
   if(!s.pendingSlot||now<s.pendingSlot.until) return false
@@ -205,7 +207,7 @@ export function gameAction(s, data, room) {
     const free=variant==='vault'||variant==='fairy'?Boolean(bonus?.remaining>0):
       variant==='clover'?Boolean((s.cloverFeature?.respins??s.cloverFeature?.remaining)>0):false
     const stake=free?bonus.bet:bet
-    if(!denominations.includes(stake)||!free&&stake>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
+    if(!slotDenominations.includes(stake)||!free&&stake>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
     if(!free) s.chips-=stake
     const stops=Array.from({length:5},()=>random(cabinetGames[variant].symbols.length))
     const baseGrid=cabinetGrid(variant,stops)
@@ -293,7 +295,7 @@ export function gameAction(s, data, room) {
         s.freeVault={bet:stake,remaining:awarded,symbol:options[random(options.length)],won:0}
       }
       finishSlots(s,free?0:stake,linePayout,{variant,stops,grid,reels:grid[1],wins,bet:stake,awarded,free,freeSymbol,
-        expanded,freeSpinsRemaining:s.freeVault?.remaining??0,freeTotal})
+        expanded,...(expanded.length?{baseGrid}:{}),freeSpinsRemaining:s.freeVault?.remaining??0,freeTotal})
     }else if(variant==='clover'){
       const featureStarted=clovers>=cabinetGames.clover.lockTrigger
       let cloverValues={},cloverKinds={},grandAwarded=false,grandWon=false
@@ -313,7 +315,7 @@ export function gameAction(s, data, room) {
     }else finishSlots(s,stake,linePayout,{variant,stops,grid,reels:grid[1],wins,free:false})
     return
   }
-  if(!(action==='blackjack'?blackjackDenominations:denominations).includes(bet) || bet>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
+  if(!(action==='blackjack'?blackjackDenominations:action==='slots'?slotDenominations:denominations).includes(bet) || bet>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
   s.chips-=bet
   if(action==='slots') {
     const reels=[slots[random(6)],slots[random(6)],slots[random(6)]]

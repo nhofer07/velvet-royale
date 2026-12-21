@@ -16,10 +16,10 @@
     "paidBreakEven": 0.0927396875,
     "bonusTrigger": 0.026611875,
     "baseRtp": 1.19751875,
-    "rtp": 3.260348737424413,
+    "rtp": 3.3116440046048896,
     "baseSd": 7.384486172435997,
     "freeSpinsPerPaid": 0.3244796340388768,
-    "freeSpinRtp": 6.35734810763889
+    "freeSpinRtp": 6.515432812499999
   },
   "reef": {
     "outcomes": 32768,

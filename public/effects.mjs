@@ -108,6 +108,7 @@ export const barServiceStopped=(buzz,time)=>Boolean(buzz?.until>time&&buzz.level
 
 export const denominations=[10,25,50,100,250]
 export const tableDenominations=[...denominations,500,1000,2500,5000,10000]
+export const slotDenominations=tableDenominations
 export const blackjackDenominations=tableDenominations
 export const rouletteBetLimit=128
 export const feltFields={
@@ -368,9 +369,7 @@ export function cabinetWins(id,grid,bonusSymbol,baseGrid=grid){
           multiplier:values[positions.length-minimum]*(spec.payoutScale??1),expandedSymbol:true})
       }
     }
-    if(!candidates.length) return []
-    const best=candidates.reduce((highest,candidate)=>candidate.multiplier>=highest.multiplier?candidate:highest)
-    return [{...best,line:lineIndex}]
+    return candidates.map(candidate=>({...candidate,line:lineIndex}))
   })
   if(spec.scatter&&spec.scatterPay){
     const cells=baseGrid.flat().flatMap((symbol,index)=>symbol===spec.scatter?[index]:[])

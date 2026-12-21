@@ -1,12 +1,12 @@
 import {roomRealtime} from '/realtime.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,buffetMenu,nutritionAt,bodyShapeOf,alcoholLevel,loungeOffers,revueDancers,barServiceStopped,barRefusal,mod,clamp,denominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,cabinetSelection,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,buffetMenu,nutritionAt,bodyShapeOf,alcoholLevel,loungeOffers,revueDancers,barServiceStopped,barRefusal,mod,clamp,denominations,slotDenominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,cabinetSelection,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
 
 const $=(id)=>document.getElementById(id)
 const dialog=$('dialog'), body=$('dialog-body'), emoteMenu=$('emote-menu')
 let localEmote=null
 const names={slots:'Slots',roulette:'Roulette',blackjack:'Blackjack',bar:'Velvet Bar',buffet:'Royale Buffet',lounge:'Velvet Loge'}
 const choices=denominations
-const gameChoices=game=>game==='blackjack'||game==='roulette'?tableDenominations:choices
+const gameChoices=game=>game==='blackjack'||game==='roulette'?tableDenominations:game==='slots'?slotDenominations:choices
 const num=new Intl.NumberFormat('de-AT')
 const chipAmount=chips=>num.format(chips)+' Chips'
 const inviteCode=new URLSearchParams(location.search).get('join')?.trim().toUpperCase() ?? ''
@@ -722,7 +722,7 @@ function cabinetControl(action){
     cabinetGame=id;cabinetMode='game'
     try{localStorage.setItem('velvet-cabinet',id)}catch{}
   }else if(action==='bet-next'&&cabinetMode==='game'&&!freeSpins()){
-    const available=choices.filter(value=>value<=state.chips)
+    const available=slotDenominations.filter(value=>value<=state.chips)
     if(available.length) bet=available[(available.indexOf(bet)+1)%available.length]
   }else if(action==='spin'&&cabinetMode==='game'){
     play('slots',canReset()?'reset':'play');return

@@ -19,21 +19,21 @@
   },
   {
     "variant": "vault",
-    "paidRounds": 250000,
-    "paidHit": 0.39994,
-    "paidNetWin": 0.15934,
-    "paidBreakEven": 0.093472,
-    "bonusTrigger": 0.02706,
-    "featureRounds": 83169,
-    "cycleNetWin": 0.15934,
-    "cycleBreakEven": 0.093472,
-    "rtp": 3.310238,
+    "paidRounds": 500000,
+    "paidHit": 0.395946,
+    "paidNetWin": 0.158232,
+    "paidBreakEven": 0.09221,
+    "bonusTrigger": 0.026572,
+    "featureRounds": 162679,
+    "cycleNetWin": 0.158232,
+    "cycleBreakEven": 0.09221,
+    "rtp": 3.319993,
     "rtpCI95": [
-      3.2223509801773353,
-      3.3981250198226647
+      3.25288651099968,
+      3.3870994890003203
     ],
-    "sd": 22.420158118026645,
-    "max": 2017.5
+    "sd": 24.209925221299414,
+    "max": 5186
   },
   {
     "variant": "reef",

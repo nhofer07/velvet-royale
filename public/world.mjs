@@ -1,7 +1,7 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
 import {prepareHumans,loadFabrics,loadHeads,loadPortraits} from '/humans.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetSelection,cabinetPaylines,cabinetStep,cabinetDisplaySymbol,cloverPrizeColors,cloverJackpotChips,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetSelection,cabinetPaylines,cabinetWinPayout,cabinetStep,cabinetDisplaySymbol,cloverPrizeColors,cloverJackpotChips,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 const modelResponse=await fetch('/humans.json')
 if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
@@ -50,6 +50,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   let destination=null, route=[], revueLook=null, near=null, prevNear=null, seated=null, seatBlend=0, guideSeat=null, guideExact=false
   let escort=null, loungeReserved=false
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reducedTouch=age=>reduce?0:Math.min(clamp((age-pressContact)/200),clamp((750-age)/195))
   const signal=new T.Vector3()
   let wheelSpin=null
   let viewYaw=Math.PI, viewPitch=-.045, buzz=null
@@ -64,6 +65,12 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   const slotSpins=new Map(), classicWins=new Map(), slotStops=[[2,1,0],[2,1,0],[2,1,0],[2,1,0,1,2]]
   const cabinetSpins=new Map()
   let blackjackStake=null, controlTouch=null, cabinetCelebration=null
+  const pressContact=235, touchEnd=940
+  function clearSlotTouch(){
+    if(controlTouch?.lever) controlTouch.lever.rotation.x=0
+    for(const [piece,z] of controlTouch?.buttonPieces??[]) piece.position.z=z
+    controlTouch=null
+  }
   let cabinetGame=defaultCabinetGame, cabinetMode='game'
   const cabinetStops=Object.fromEntries(Object.keys(cabinetGames).map(id=>[id,[0,1,2,3,4]]))
   const cabinetResults={}, cabinetPrints=new Map()
@@ -386,11 +393,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       cabinet.rulePanel=cabinetPanel(cabinet.info,1.02,.535,0,1.51,.49,['GEWINNTABELLE'],'#ffd78e')
       for(const [index,[action,label]] of Object.entries([['games','SPIELE'],['help','INFO'],['bet-next','25 CHIPS'],['spin','START']])){
         const x=(+index-1.5)*.251
-        box(s,.231,.094,.048,x,1.132,.456,action==='spin'?teal:purple)
+        const cap=box(s,.231,.094,.048,x,1.132,.456,action==='spin'?teal:purple)
         const button=cabinetPanel(s,.225,.083,x,1.134,.484,[label],action==='spin'?'#d4ffcf':'#f5dba7')
         if(action==='bet-next') cabinet.bet=button
         if(action==='spin') controls.start=button
-        actionBox(s,'slots',action,x,1.132,.487,.236,.103,.071).userData.chair='slots-2'
+        Object.assign(actionBox(s,'slots',action,x,1.132,.487,.236,.103,.071).userData,{chair:'slots-2',face:button,cap})
       }
 
     }
@@ -410,22 +417,22 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       animatedReels[machineIndex].push(band)
       box(s,.09,.025,.072,offset*spacing,1.079,.407,j===1?magenta:amber)
     }
-    cyl(s,.077,.077,.082,.608,.91,.135,polished,20).rotation.z=Math.PI/2
-    const lever=group(s,.664,.91,.135)
+    cyl(s,.077,.077,.082,.663,.91,.24,polished,20).rotation.z=Math.PI/2
+    const lever=group(s,.724,.91,.24)
     cyl(lever,.017,.024,.345,0,.163,0,polished,14).rotation.z=-.12
     const knob=sphere(lever,.056,.021,.34,0,rouletteRed)
     lever.userData.knob=knob
     slotLevers[machineIndex]=lever
-    actionBox(s,'slots','lever',.693,1.15,.135,.23,.48,.26).userData.chair='slots-'+machineIndex
+    actionBox(s,'slots','lever',.746,1.15,.24,.23,.48,.26).userData.chair='slots-'+machineIndex
     if(!secretMachine){
       const buttons=cloverMachine?[['help','INFO'],['bet-next','25 CHIPS'],['spin','START']]:[['bet-next','25 CHIPS'],['spin','START']]
       buttons.forEach(([action,label],index)=>{
         const x=(index-(buttons.length-1)/2)*.325
-        box(s,.305,.101,.042,x,1.138,.444,action==='spin'?teal:purple)
+        const cap=box(s,.305,.101,.042,x,1.138,.444,action==='spin'?teal:purple)
         const button=cabinetPanel(s,.295,.083,x,1.139,.475,[label],'#ffdeb4')
         if(action==='spin') controls.start=button
         if(action==='bet-next') controls.bet=button
-        actionBox(s,'slots',action,x,1.139,.478,.31,.11,.08).userData.chair='slots-'+machineIndex
+        Object.assign(actionBox(s,'slots',action,x,1.139,.478,.31,.11,.08).userData,{chair:'slots-'+machineIndex,face:button,cap})
       })
     }
     seat(slotStage,i*1.72,1.03,aubergine)
@@ -706,14 +713,17 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   function paintCabinet(t,id=cabinetGame){
     const spec=cabinetGames[id], result=cabinetResults[id],spin=cabinetSpins.get(id)
     const idle=!spin
-    const wins=idle?result?.wins??[]:[]
+    const baseReveal=Boolean(spin?.expansionAt&&t>=spin.reelsDuration&&t<spin.expansionAt)
+    const settled=idle||Boolean(spin?.expansionAt&&t>=spin.reelsDuration)
+    const displayGrid=baseReveal?result?.baseGrid:result?.grid
+    const wins=settled?(result?.wins??[]).filter(win=>result?.baseGrid?baseReveal!==Boolean(win.expandedSymbol):true):[]
     const winning=new Set(wins.flatMap(w=>w.cells))
     const {ctx:c,texture}=id==='clover'?cloverScreen:cabinetScreen
     const w=c.canvas.width,h=c.canvas.height,pad=13,col=(w-pad*2)/5,row=(h-pad*2)/3
     c.fillStyle='#0c111b';c.fillRect(0,0,w,h)
     for(let lane=0;lane<5;lane++){
       const left=pad+lane*col, center=left+col/2
-      const step=idle?cabinetStops[id][lane]:cabinetStep(t,lane,spin.from[lane],spin.to[lane],spec.symbols.length,spin.anticipation)
+      const step=settled?cabinetStops[id][lane]:cabinetStep(t,lane,spin.from[lane],spin.to[lane],spec.symbols.length,spin.anticipation)
       const stop=Math.floor(step)
       const heldWild=!idle&&id==='fairy'&&result?.previousWilds?.includes(lane)
       const shift=heldWild?0:(step-stop)*row*(id==='reef'&&lane%2===1?-1:1)
@@ -731,7 +741,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
           idle?result?.cloverKinds?.[index]:result?.cloverKindsBefore?.[index]:undefined
         const prizeInk=cloverKind?cloverPrizeColors[cloverKind]:null
         const mid=pad+(cell+.5)*row+(cloverValue!=null?0:shift)
-        const symbol=heldWild?spec.wild:cloverValue!=null?'☘':cabinetDisplaySymbol(id,lane,stop,cell,idle?result?.grid:null)
+        const symbol=heldWild?spec.wild:cloverValue!=null?'☘':cabinetDisplaySymbol(id,lane,stop,cell,settled?displayGrid:null)
         const bright=(winning.has(index)||cloverValue!=null||(id==='fairy'&&(heldWild||idle&&result?.expanded?.includes(lane))))&&cell>=0&&cell<3
         c.strokeStyle=bright?spec.tone:'#f9eddf26';c.lineWidth=bright?3:1.5
         c.beginPath();c.roundRect(left+7,mid-row/2+5,col-14,row-10,13)
@@ -776,6 +786,12 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         else c.lineTo(x,y)
       })
       c.strokeStyle=spec.tone+'a0';c.lineWidth=4;c.stroke()
+    }
+    if(!idle&&settled&&spin?.expansionAt){
+      c.fillStyle='#101724ed';c.fillRect(w*.20,11,w*.60,44)
+      c.textBaseline='middle';c.textAlign='center';c.font='800 24px system-ui';c.fillStyle='#ffdc8c'
+      const shownPayout=cabinetWinPayout(id,result.bet,wins)
+      c.fillText(`${baseReveal?'REGULÄRE LINIEN':'EXPANDIERTER BONUS'} · ${chipFormat.format(shownPayout)} CHIPS`,w/2,33,w*.56)
     }
     if(idle&&result?.featureComplete){
       const subtitle=result.fullBoard?'VOLLES FELD · GESAMTGEWINN ×2':result.grandWon?'GRAND JACKPOT':'GESAMTGEWINN'
@@ -826,7 +842,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const id=result.variant
     if(!Object.hasOwn(cabinetGames,id)||!result.stops) return
     cabinetCelebration=null
-    cabinetSpins.set(id,{from:cabinetStops[id],to:result.stops,started:performance.now()-age,frame:-1,anticipation:result.anticipation,duration:result.duration??reelMs})
+    cabinetSpins.set(id,{from:cabinetStops[id],to:result.stops,started:performance.now()-age,frame:-1,anticipation:result.anticipation,duration:result.duration??reelMs,reelsDuration:result.reelsDuration??reelMs,expansionAt:result.expansionAt})
     if(id==='clover'){
       cabinet.cloverFrame.material.color.set(cabinetGames.clover.tone)
     }else{
@@ -1271,14 +1287,18 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     if(seated){
       const hit=tableHit(e)
       if(hit){
-        const {game,action,chair}=hit.object.userData
-        if(game==='slots'){
-          if(controlTouch?.lever) controlTouch.lever.rotation.x=0
-          const lever=action==='lever'?slotLevers[Number(chair.at(-1))]:null
-          controlTouch={point:hit.point.clone(),lever,started:performance.now()}
-        }
+        const {game,action,chair,face,cap}=hit.object.userData
         const infoControl=action==='spin'&&(chair==='slots-2'||chair==='slots-3')&&(cabinetMode==='info'||cabinetMode==='details')
-        onTableAction(game,action==='lever'?'spin':infoControl?'more':action)
+        const command=action==='lever'?'spin':infoControl?'more':action
+        if(game==='slots'){
+          if(controlTouch?.dispatch) return
+          clearSlotTouch()
+          const lever=action==='lever'?slotLevers[Number(chair.at(-1))]:null
+          const dispatch=command==='spin'&&!reduce?()=>onTableAction(game,command):null
+          controlTouch={point:hit.point.clone(),lever,face,buttonPieces:face?[[face,face.position.z],[cap,cap.position.z]]:[],dispatch,started:performance.now()}
+          if(dispatch) return
+        }
+        onTableAction(game,command)
       }
       return
     }
@@ -1642,7 +1662,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const spot=seats[seated]
     const fullTable=spot?.game==='roulette'||spot?.game==='blackjack'
     const narrow=tableNarrow()
-    const back=fullTable?tableBack():spot?.game==='slots'?.63:.295
+    const back=fullTable?tableBack():spot?.game==='slots'?.50:.295
     const lift=fullTable ? .10-narrow*.006 : -.15
     const fov=mix(73,fullTable?78+narrow*12:73,seatBlend)
     if(Math.abs(camera.fov-fov)>.06){
@@ -1657,8 +1677,12 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const bow=(gesture?.bow??0)*(reduce?.56:1)
     const pitch=viewPitch+Math.cos(elapsed*1.8)*intox*.012-bow*.53
     const shift=fullTable?(stations[spot.game].x-spot.x)*.13:0
-    camera.position.set(o.position.x+shift*seatBlend+Math.sin(yaw)*bow*.14,
-      1.61+lift*seatBlend+height+bob-bow*.19,o.position.z+(['bar','lounge','buffet'].includes(spot?.game)?-back:back)*seatBlend+Math.cos(yaw)*bow*.14)
+    const touchAge=controlTouch?now-controlTouch.started:0
+    const lean=spot?.game==='slots'&&controlTouch&&!reduce?
+      .23*Math.min(clamp(touchAge/235),clamp((touchEnd-touchAge)/210)):0
+    camera.position.set(o.position.x+shift*seatBlend+Math.sin(yaw)*(bow*.14+lean),
+      1.61+lift*seatBlend+height+bob-bow*.19-lean*.20,
+      o.position.z+(['bar','lounge','buffet'].includes(spot?.game)?-back:back)*seatBlend+Math.cos(yaw)*(bow*.14+lean))
     target.set(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch))
     camera.lookAt(target)
     camera.rotateZ(roll)
@@ -1832,13 +1856,20 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     if(tableTop){articulated(player,false,Math.PI,dt,seatBlend);actors.expression(player,now)}
     let interaction=null
     if(controlTouch&&seats[seated]?.game==='slots'){
-      const {lever,point,started}=controlTouch
+      const {lever,point,face,started,buttonPieces}=controlTouch
       const age=now-started
-      if(lever) lever.rotation.x=reduce?0:Math.sin(Math.PI*clamp((age-145)/420))*1.08
-      if(age<660){
-        const contact=lever?lever.userData.knob.getWorldPosition(signal):point
+      const press=reducedTouch(age)
+      if(lever) lever.rotation.x=press*1.08
+      for(const [piece,z] of buttonPieces) piece.position.z=z-press*.016
+      if(controlTouch.dispatch&&age>=pressContact){
+        const dispatch=controlTouch.dispatch
+        controlTouch.dispatch=null
+        dispatch()
+      }
+      if(age<touchEnd){
+        const contact=lever?lever.userData.knob.getWorldPosition(signal):face?face.getWorldPosition(signal):point
         interaction={age,point:contact,lever:Boolean(lever)}
-      }else controlTouch=null
+      }else clearSlotTouch()
     }
     actors.firstPerson(gesture,tableTop,interaction)
     const view=activeCamera()
@@ -2047,8 +2078,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         player.o.position.set(spot.x,0,spot.approach)
       }
       if(blackjackStake&&!id){bj.remove(blackjackStake);blackjackStake=null}
-      if(controlTouch?.lever) controlTouch.lever.rotation.x=0
-      controlTouch=null
+      clearSlotTouch()
       seated=id
       avatarPreview=false
       tableTop=false
@@ -2091,7 +2121,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       const label=info&&cabinetMode==='info'?'MEHR':info&&cabinetMode==='details'?'GEWINNE':canReset?'NEUSTART':'START'
       const ratio=chair==='slots-2'?.225/.083:.295/.083
       controls.start.material=cabinetInk([label],'#d4ffcf',ratio)
-      if(controls.bet&&chair!=='slots-3') controls.bet.material=cabinetInk([value+' CHIPS'],'#ffdeb4',ratio)
+      if(controls.bet&&chair!=='slots-3') controls.bet.material=cabinetInk([chipFormat.format(value)+' CHIPS'],'#ffdeb4',ratio)
     },
     setCabinetBet(value,free,bonus,id=cabinetGame){
       if(id==='clover'){
@@ -2100,11 +2130,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         const label=spin?'WALZEN DREHEN':free?`LOCK & WIN · ${free} RESPINS · ${chipFormat.format(held)} CHIPS`:
           result&&!result.featureComplete?`AUSZAHLUNG ${chipFormat.format(result.payout)} CHIPS`:'LOCK & WIN'
         cabinet.cloverStatus.material=cabinetInk([label],'#a5edb5',1.02/.083)
-        slotControls[3].bet.material=cabinetInk([free?`${free} RESPINS`:value+' CHIPS'],'#ffdeb4',.295/.083)
+        slotControls[3].bet.material=cabinetInk([free?`${free} RESPINS`:chipFormat.format(value)+' CHIPS'],'#ffdeb4',.295/.083)
         return
       }
       cabinetBonusState=bonus
-      cabinet.bet.material=cabinetInk([free?`${bonus?.remaining??free} FREI`:value+' CHIPS'],'#f5dba7',2.71)
+      cabinet.bet.material=cabinetInk([free?`${bonus?.remaining??free} FREI`:chipFormat.format(value)+' CHIPS'],'#f5dba7',2.71)
       if(free!==cabinetFree){
         cabinetFree=free
         updateCabinetHeader()

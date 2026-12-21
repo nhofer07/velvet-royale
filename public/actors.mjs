@@ -324,6 +324,8 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
   const localKit=smokeKit(first)
   const localSmoke=addSmoke(first)
   const firstMouth=v(.012,-.139,-.255)
+  const offHand=firstAvatar.human.arms[0].upper
+  const offHandHeight=offHand.position.y
   let lastSmokeStage=-1
   function moveFirst(joint,point,rotation,curl,pinch=false){
     const target=point.sub(firstAvatar.o.position).applyQuaternion(viewTurn).sub(firstTorso.position)
@@ -336,17 +338,36 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
   const lowerFirst=(joint,side)=>moveFirst(joint,v(side*.31,-.80,-.31),angle(-.72,0,0),.33)
   function pointAtControl(interaction){
     const {age,point,lever}=interaction
-    const lift=reduce?1:envelope(age,0,170,410,660)
+    const lift=reduce?1:envelope(age,0,235,730,940)
+    const target=camera.worldToLocal(point.clone())
+    const rest=v(.36,-.60,-.33)
+    const rotation=lever?angle(.12,-.47,.38):angle(-1.3,-.08,.12)
+    const wristTarget=target.clone().add(lever?v(.025,-.054,.082):v(.014,-.028,.137))
+    const right=firstAvatar.joints.find(joint=>joint.side===-1)
+    const rig=firstAvatar.human.arms[firstAvatar.joints.indexOf(right)]
+    firstAvatar.o.position.z=Math.min(0,(wristTarget.z+.56)*lift)
+    offHand.position.y=offHandHeight-.75
     localKit.cigarette.visible=localKit.lighter.visible=false
     drawSmoke(localSmoke,-1,firstMouth,-1)
-    for(const joint of firstAvatar.joints){
-      const side=-joint.side
-      if(side!==1){lowerFirst(joint,side);continue}
-      const wrist=camera.worldToLocal(point.clone()).add(lever?v(.012,-.030,.028):v(.016,-.070,.042))
-      const rest=v(.36,-.60,-.33)
-      moveFirst(joint,rest.lerp(wrist,lift),lever?angle(.12,-.47,.38):angle(-.55,-.24,.23),lever?.88:.26,lever)
+    for(const joint of firstAvatar.joints) if(joint!==right) lowerFirst(joint,-joint.side)
+    const curl=lever?mix(.24,.91,between(age,160,260)):.80
+    const pose=wrist=>{
+      moveFirst(right,wrist,rotation,curl)
+      if(!lever){
+        const index=right.fingers.fingers[0]
+        index.root.rotation.x=-.06
+        index.tip.rotation.x=.02
+      }
+      articulateHuman(firstAvatar)
     }
-    articulateHuman(firstAvatar)
+    const wrist=rest.lerp(wristTarget,lift)
+    pose(wrist.clone())
+    const finger=rig.bones[1]
+    const tip=finger[2].getWorldPosition(v())
+    const contact=lever?finger[1].getWorldPosition(v()).lerp(rig.bones[0][1].getWorldPosition(v()),.55):
+      tip.addScaledVector(tip.clone().sub(finger[1].getWorldPosition(v())),.65)
+    const correction=target.sub(camera.worldToLocal(contact)).clampLength(0,.23).multiplyScalar(lift)
+    pose(wrist.add(correction))
   }
   function firstPerson(gesture,overhead,interaction){
     const smoking=gesture?.name==='smoke'
@@ -354,7 +375,9 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     if(stage!==lastSmokeStage){lastSmokeStage=stage;onSmoke(stage)}
     first.visible=Boolean(gesture||interaction)&&!overhead
     if(!first.visible) return
-    if(!gesture){pointAtControl(interaction);return}
+    if(interaction){pointAtControl(interaction);return}
+    firstAvatar.o.position.z=0
+    offHand.position.y=offHandHeight
     const {name,time,lift,bow}=gesture
     localKit.cigarette.visible=false
     localKit.lighter.visible=false
