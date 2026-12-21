@@ -73,5 +73,6 @@ jobs:
           command: deploy
 
       - name: Show deployed URL
-        if: ${{ steps.deploy.outputs.deployment-url != '' }}
-        run: echo "Live URL: ${{ steps.deploy.outputs.deployment-url }}"
+        if: ${{ steps.deploy.outputs['deployment-url'] != '' }}
+        run: |
+          echo "Live URL: ${{ steps.deploy.outputs['deployment-url'] }}"
