@@ -324,6 +324,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
   const localKit=smokeKit(first)
   const localSmoke=addSmoke(first)
   const firstMouth=v(.012,-.139,-.255)
+  const firstRestDepth=firstAvatar.o.position.z
   const offHand=firstAvatar.human.arms[0].upper
   const offHandHeight=offHand.position.y
   let lastSmokeStage=-1
@@ -376,7 +377,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     first.visible=Boolean(gesture||interaction)&&!overhead
     if(!first.visible) return
     if(interaction){pointAtControl(interaction);return}
-    firstAvatar.o.position.z=0
+    firstAvatar.o.position.z=firstRestDepth
     offHand.position.y=offHandHeight
     const {name,time,lift,bow}=gesture
     localKit.cigarette.visible=false
