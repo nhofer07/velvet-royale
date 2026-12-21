@@ -7,8 +7,16 @@ const between=(time,start,end)=>{
   return t*t*(3-2*t)
 }
 const envelope=(time,start,raised,lower,end)=>between(time,start,raised)*(1-between(time,lower,end))
-const claps=[540,1050,1560,2070]
-const clapClose=time=>Math.max(...claps.map(beat=>envelope(time,beat-185,beat-25,beat+42,beat+195)))
+const claps=[540,1020,1530,2070]
+function clapClose(time){
+  for(const beat of claps){
+    if(time>=beat-185&&time<beat+195) return envelope(time,beat-185,beat,beat+12,beat+195)
+  }
+  return 0
+}
+function waveSwing(time){
+  return Math.sin((time-380)*.014)*envelope(time,250,565,1600,2050)
+}
 const down=new T.Vector3(0,-1,0)
 const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 const angle=(x,y,z)=>new T.Euler(x,y,z)
@@ -339,13 +347,13 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         curl=side===1?.83:.79
       }else if(name==='clap'){
         const close=clapClose(time)
-        point=v(side*mix(.192,.018,close),-.178,-.474)
+        point=v(.015+side*mix(.192,-.006,close),-.178+side*.008*(1-close),-.474)
         rotation=angle(-.13,-side*Math.PI/2,side*.085)
         curl=.05
       }else if(name==='wave'){
-        const wave=reduce?0:Math.sin(time*.012)*.49
-        point=v(.198+wave*.060,-.094+wave*.016,-.513)
-        rotation=angle(.14,Math.PI+.19,-.24+wave)
+        const wave=reduce?0:waveSwing(time)
+        point=v(.211+wave*.050,-.113-wave*.018,-.507+wave*.015)
+        rotation=angle(.24+wave*.11,Math.PI+.19,-.22+wave*.55)
       }else if(name==='cheer'){
         point=v(side*.214,.086+Math.sin(time*.009+side)*.035,-.476)
         rotation=angle(.11,-side*.27,-side*.23)
@@ -401,13 +409,13 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         }
       }else if(name==='clap'){
         const close=clapClose(time)
-        target.lerp(v(side*mix(.205,.018,close),.282,.313),lift)
+        target.lerp(v(-.015+side*mix(.205,-.004,close),.282+side*.008*(1-close),.313),lift)
         rotation.set(.17,-side*Math.PI/2,side*.085)
         curl=.04
       }else if(name==='wave'&&index===1){
-        const swing=reduce?0:Math.sin(time*.012)*.52
-        target.lerp(v(-.333+swing*.091,.569,.158),lift)
-        rotation.set(.14,.08,.23+swing)
+        const swing=reduce?0:waveSwing(time)
+        target.lerp(v(-.311-swing*.046,.548-swing*.023,.158+swing*.012),lift)
+        rotation.set(.21+swing*.09,.08,.22+swing*.57)
       }else if(name==='cheer'){
         target.lerp(v(side*.309,.725+Math.sin(time*.009+side)*.034,.112),lift)
         rotation.set(.11,side*.20,side*.28)

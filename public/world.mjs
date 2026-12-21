@@ -686,20 +686,21 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const depth=.415
     box(tray,1.12,.026,depth,0,0,0,brass)
     box(tray,1.10,.024,depth-.020,0,.009,0,black)
-    const rings=new Map()
+    const options=new Map()
     for(const [index,value] of tableDenominations.entries()){
       const x=(index%5-2)*.211
       const z=(Math.floor(index/5)-.5)*.198
-      const rim=tor(tray,.098,.008,x,.031,z,amber)
+      const stack=group(tray,x,0,z)
+      stack.visible=value<=1000
+      const rim=tor(stack,.098,.008,0,.031,0,amber)
       rim.visible=value===chipSelection
-      rings.set(value,rim)
-      const layers=index%3+1
-      for(let layer=0;layer<=layers;layer++) chip(tray,value,x,.036+layer*.019,z,.085,layer===layers)
-      const hit=cyl(tray,.091,.091,.03+layers*.019,x,.041+layers*.0095,z,clickMat,20)
-      hit.userData={chair:id,game:spot.game,action:'chip:'+value}
+      chip(stack,value,0,.036,0,.085,true)
+      const hit=cyl(stack,.091,.091,.05,0,.041,0,clickMat,20)
+      hit.userData={chair:id,game:spot.game,action:'chip:'+value,enabled:stack.visible}
+      options.set(value,{stack,rim,hit})
       tableActions.push(hit)
     }
-    trays.set(id,{tray,rings})
+    trays.set(id,{tray,options})
   }
   const tableCards=new Map(), cardMaterials=new Map(), sharedStakes=new Map()
   const blackjackButtons=new Map()
@@ -1701,7 +1702,16 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     serveDrink(){servedAt=performance.now()},
     setChip(value){
       chipSelection=value
-      for(const {rings} of trays.values()) for(const [bet,rim] of rings) rim.visible=bet===value
+      for(const {options} of trays.values()) for(const [bet,{rim}] of options) rim.visible=bet===value
+    },
+    setTableFunds(chair,funds){
+      const entry=trays.get(chair)
+      if(!entry||entry.funds===funds) return
+      entry.funds=funds
+      for(const [value,{stack,hit}] of entry.options){
+        stack.visible=value<=funds
+        hit.userData.enabled=stack.visible
+      }
     },
     blackjackChip(value){
       if(blackjackStake){bj.remove(blackjackStake);blackjackStake=null}

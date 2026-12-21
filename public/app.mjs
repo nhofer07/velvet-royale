@@ -700,8 +700,12 @@ $('station-actions').addEventListener('click',e=>{
   else if(action==='undo') queueRoulette(null)
   else if(action==='reset') play(current,'reset')
 })
+function availableTableFunds(game){
+  return Math.max(0,game==='roulette'?rouletteBalance():state.chips-
+    (game==='blackjack'?blackjackBets.reduce((total,value)=>total+value,0):0))
+}
 function selectChip(value){
-  if(!gameChoices(current).includes(value)||value>(current==='roulette'?rouletteBalance():state.chips)) return
+  if(!gameChoices(current).includes(value)||value>availableTableFunds(current)) return
   bet=value;world?.setChip(value);err='';info=''
   paint()
 }
@@ -738,7 +742,12 @@ function paint(){
   else if(current==='profile') drawProfile()
   else if(current==='revue') drawRevue()
   else {
-    if(!state.hand&&!state.pending&&bet>state.chips&&state.chips>=10){
+    if(current==='roulette'||current==='blackjack'){
+      const funds=availableTableFunds(current)
+      world?.setTableFunds(seat,funds)
+      const affordable=gameChoices(current).findLast(value=>value<=funds)
+      if(affordable&&bet>funds){bet=affordable;world?.setChip(bet)}
+    }else if(!state.hand&&!state.pending&&bet>state.chips&&state.chips>=10){
       bet=gameChoices(current).filter(v=>v<=state.chips).at(-1)
       world?.setChip(bet)
     }
@@ -890,6 +899,7 @@ function moveBlackjack(action){
     const total=blackjackBets.reduce((sum,value)=>sum+value,0)
     if(bet>state.chips-total){showToast('Für diesen Einsatz reichen die Chips nicht.');return}
     blackjackBets.push(bet)
+    paint()
     if(blackjackSending) return
     blackjackSending=true
     void task(async()=>{
@@ -901,7 +911,7 @@ function moveBlackjack(action){
         sync(packet);paint()
         if(packet.error){showToast(packet.error);break}
       }
-    },true).finally(()=>{blackjackBets=[];blackjackSending=false})
+    },true).finally(()=>{blackjackBets=[];blackjackSending=false;paint()})
     return
   }
   if(busy) return
