@@ -3,14 +3,16 @@ import {readFile} from 'node:fs/promises'
 import {registerHooks} from 'node:module'
 import * as T from '../public/three.module.min.js'
 registerHooks({resolve(specifier,context,nextResolve){
-  if(/^\/(three\.module\.min\.js|humans\.mjs|effects\.mjs)$/.test(specifier)) return nextResolve(new URL('../public'+specifier,import.meta.url).href,context)
+  if(/^\/(three\.module\.min\.js|humans\.mjs|avatar-body\.mjs|effects\.mjs)$/.test(specifier)) return nextResolve(new URL('../public'+specifier,import.meta.url).href,context)
   return nextResolve(specifier,context)
 }})
 const {prepareHumans}=await import('../public/humans.mjs')
 const {createActorRig}=await import('../public/actors.mjs')
 const {revueDancers}=await import('../public/effects.mjs')
 const models=JSON.parse(await readFile(new URL('../public/humans.json',import.meta.url),'utf8'))
-const makeHuman=prepareHumans(models)
+const headData=JSON.parse(await readFile(new URL('../public/heads.json',import.meta.url),'utf8'))
+for(const body of Object.values(headData)) body.textures=body.images.map(()=>new T.Texture())
+const makeHuman=prepareHumans(models,{},headData)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera()
 function attach(parent,obj,x=0,y=0,z=0){obj.position.set(x,y,z);parent.add(obj);return obj}
 const group=(parent,x,y,z)=>attach(parent,new T.Group(),x,y,z)
@@ -34,9 +36,11 @@ for(const [index,dancer] of revueDancers.entries()){
     assert.equal(skin.children.filter(child=>child.isMesh&&!child.isSkinnedMesh).length,2)
   }
   assert.ok(skin.geometry.hasAttribute('uv'))
-  assert.ok(skin.material[0].bumpMap.isDataTexture)
+  assert.equal(skin.material[0].map,headData.female.textures[0])
   assert.ok(clothing.material[1].bumpMap.isDataTexture)
-  assert.equal(skin.geometry.index.count+clothing.geometry.index.count,models[dancer.model].groups.reduce((a,b)=>a+b,0))
+  assert.ok(skin.geometry.index.count>0&&clothing.geometry.index.count>0)
+  assert.ok(skin.geometry.attributes.position.count>5000)
+  for(const entry of [skin,clothing]) assert.ok(entry.geometry.attributes.position.array.every(Number.isFinite))
   const pole=new T.Vector3(7.02,0,3.34+index*1.38)
   let gripFrames=0, dualGripFrames=0
   const radial=point=>Math.hypot(point.x-pole.x,point.z-pole.z)
@@ -126,17 +130,17 @@ for(const name of ['clap','wave','cheer','bow','smoke']){
     scene.updateMatrixWorld(true)
     const meshes=[]
     camera.traverse(child=>{if(child.isSkinnedMesh) meshes.push(child)})
+    assert.ok(meshes.length>=2)
     for(const mesh of meshes){
+      const position=mesh.getVertexPosition(mesh.geometry.index.getX(20),new T.Vector3())
+      assert.ok(position.toArray().every(Number.isFinite),name+' skinned hand')
       mesh.skeleton.update()
       assert.ok(mesh.skeleton.boneMatrices.every(Number.isFinite),name+' '+time)
     }
   }
 }
-const headData=JSON.parse(await readFile(new URL('../public/heads.json',import.meta.url),'utf8'))
-for(const head of Object.values(headData)) head.textures=head.images.map(()=>new T.Texture())
-const makeUpdatedHuman=prepareHumans(models,{},headData)
 for(const name of Object.keys(models)){
-  const human=makeUpdatedHuman(0x75314c,name,0)
+  const human=makeHuman(0x75314c,name,0)
   const headSurfaces=human.mesh.children.filter(child=>child.isSkinnedMesh).slice(1)
   assert.equal(headSurfaces.length,6,name+' head materials')
   human.joints.head.rotation.y=.35

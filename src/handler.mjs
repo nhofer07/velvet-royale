@@ -19,6 +19,7 @@ export const contentTypes={
   '/fabrics/denim_fabric_05-rough.jpg':['fabrics/denim_fabric_05-rough.jpg','image/jpeg'],
   '/fabrics/floral_jacquard-nor_gl.jpg':['fabrics/floral_jacquard-nor_gl.jpg','image/jpeg'],
   '/fabrics/floral_jacquard-rough.jpg':['fabrics/floral_jacquard-rough.jpg','image/jpeg'],
+  '/avatar-body.mjs':['avatar-body.mjs','text/javascript; charset=utf-8'],
   '/actors.mjs':['actors.mjs','text/javascript; charset=utf-8'],
   '/effects.mjs':['effects.mjs','text/javascript; charset=utf-8'],
   '/world.mjs':['world.mjs','text/javascript; charset=utf-8'],

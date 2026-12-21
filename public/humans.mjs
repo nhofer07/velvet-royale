@@ -1,4 +1,5 @@
 import * as T from '/three.module.min.js'
+import {fitAvatarBody} from '/avatar-body.mjs'
 
 const down=new T.Vector3(0,-1,0)
 const sideNames=['L','R']
@@ -305,6 +306,8 @@ function fitHead(model,head){
   const headIndex=model.joints.findIndex(([name])=>name==='head')
   const center=Number.isFinite(front+back)?(front+back)*.5:model.points.head.z-.015
   const scaleY=(model.height-cut)/(model.dancer?.222:.244)
+  const scaleX=T.MathUtils.clamp(halfWidth/width,.82,1.22)
+  const scaleZ=T.MathUtils.clamp((front-back)*.5/depth,.85,1.23)
   const surfaces=head.groups.map((group,index)=>{
     const geometry=new T.BufferGeometry()
     const vertices=decode(group.position,Int16Array)
@@ -314,8 +317,8 @@ function fitHead(model,head){
     for(let i=0;i<vertices.length;i+=3){
       const offsetY=vertices[i+1]*.0001-head.cutoff
       const taper=Math.max(0,1-Math.max(0,offsetY)/.055)
-      const sx=1+taper*(T.MathUtils.clamp(halfWidth/width,.82,1.22)-1)
-      const sz=1+taper*(T.MathUtils.clamp((front-back)*.5/depth,.85,1.23)-1)
+      const sx=1+taper*(scaleX-1)
+      const sz=1+taper*(scaleZ-1)
       coords[i]=vertices[i]*.0001*sx
       coords[i+1]=cut+.006+offsetY*scaleY
       coords[i+2]=center+(vertices[i+2]*.0001-offset)*sz
@@ -334,7 +337,7 @@ function fitHead(model,head){
     geometry.setIndex(new T.BufferAttribute(decode(group.index,Uint16Array),1))
     return {...group,geometry}
   })
-  return {cut:cut+.017,surfaces,textures:head.textures}
+  return {cut:cut+.017,neckCut:{cut,center,scaleX,scaleY,scaleZ},surfaces,textures:head.textures}
 }
 
 function attachHead(parent,head,skin,hair){
@@ -386,9 +389,30 @@ export function prepareHumans(data,fabrics={},heads={}){
       new T.MeshStandardMaterial({color:hair,roughness:.57,metalness:.015,bumpMap:surfaceTexture('hair'),bumpScale:.0014,side:T.DoubleSide}),
       new T.MeshStandardMaterial({color:staff?0xb38952:0x3e354e,roughness:.52,metalness:.38})
     ]
-    const template=heads[model.dancer?'female':'male']
-    const head=!firstPerson&&template?(model.fittedHead??=fitHead(model,template)):null
-    const [skinGeometry,clothesGeometry]=firstPerson?(model.armGeometry??=splitGeometry(model,true)):(model.layers??=splitGeometry(model,false,head?.cut))
+    const female=model.dancer||variant==='guest'
+    const template=heads[female?'female':'male']
+    const head=template?(model.fittedHead??=fitHead(model,template)):null
+    const key=firstPerson?'fittedArms':'fittedBody'
+    if(template?.body&&!model[key]){
+      model[key]=fitAvatarBody(template,model,decode,{female,firstPerson,neckCut:head.neckCut})
+      const {geometry,layers}=model[key]
+      if(model.dancer) softTissueMorphs(geometry,model)
+      else bodyShapeMorph(geometry,model)
+      for(const layer of layers){
+        layer.morphAttributes=geometry.morphAttributes
+        layer.morphTargetsRelative=true
+      }
+    }
+    const fitted=model[key]
+    if(fitted){
+      materials[0].map=template.textures[0]
+      materials[0].normalMap=template.textures[1]
+      materials[0].bumpMap=null
+      materials[0].vertexColors=false
+      materials[0].needsUpdate=true
+    }
+    const [skinGeometry,clothesGeometry]=fitted?.layers??(firstPerson?
+      (model.armGeometry??=splitGeometry(model,true)):(model.layers??=splitGeometry(model,false,head?.cut)))
     const mesh=new T.SkinnedMesh(skinGeometry,materials)
     const clothing=new T.SkinnedMesh(clothesGeometry,materials)
     // Skinned bounds computed before animation cannot describe every dance pose.
@@ -417,7 +441,7 @@ export function prepareHumans(data,fabrics={},heads={}){
     let updateCpuSkin=null
     let disposeCpuSkin=()=>{}
     if(variant==='jade'&&!firstPerson){
-      const full=model.geometry
+      const full=fitted?.geometry??model.geometry
       const baked=new T.BufferGeometry()
       const positions=full.attributes.position.clone()
       positions.setUsage(T.DynamicDrawUsage)
@@ -430,7 +454,7 @@ export function prepareHumans(data,fabrics={},heads={}){
         const geometry=new T.BufferGeometry()
         geometry.setAttribute('position',positions)
         geometry.setAttribute('normal',normals)
-        for(const name of ['uv','color']) geometry.setAttribute(name,source.attributes[name])
+        for(const name of ['uv','color']) if(source.hasAttribute(name)) geometry.setAttribute(name,source.attributes[name])
         geometry.setIndex(source.index)
         for(const {start,count,materialIndex} of source.groups) geometry.addGroup(start,count,materialIndex)
         const surface=new T.Mesh(geometry,materials)

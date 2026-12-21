@@ -34,10 +34,10 @@ Three.js liegt mit seiner MIT-Lizenz in `public/`.
 
 ## Menschenmodelle
 
-Die Körpergeometrie, erwachsenen Formvarianten, Skelettpunkte und Hautgewichte der Figuren stammen aus den [MakeHuman-Kernassets (CC0 1.0)](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md). Die Bühnenkostüme, Haare und Animationen sind für Velvet Royale umgesetzt.
+Das gemeinsame Animationsskelett und die Ersatzmodelle stammen aus den [MakeHuman-Kernassets (CC0 1.0)](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md). Die Casino-Kostüme und Animationen sind für Velvet Royale umgesetzt.
 
 Die Datei `public/humans.json` ist browserfertig. Für einen Neu-Export erwartet `scripts/prepare-humans.py` lokal `base.obj`, `default.mhskel`, `default_weights.mhw` und die vier in `VARIANTS` aufgeführten MakeHuman-Formvarianten. Der Webserver braucht Python nicht.
 
 Die Kleidungsoberflächen verwenden verkleinerte CC0-Normalen- und Rauheitskarten von Poly Haven. [Floral Jacquard](https://polyhaven.com/a/floral_jacquard) für Uniformen, [Denim Fabric 05](https://polyhaven.com/a/denim_fabric_05) für Freizeitkleidung und [Crepe Satin](https://polyhaven.com/a/crepe_satin) für Bühnenkostüme.
 
-Die Gesichter und Haare stammen aus [Average Man und Average Woman von vinish.dev](https://vinish.dev/free-3d-models/base-bodies), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Velvet Royale extrahiert die Köpfe, passt Hals und Hauttöne an und übernimmt sie auf das vorhandene Körperskelett. Der Export lässt sich mit `python3 scripts/prepare-heads.py man-average.glb woman-average.glb public/heads.json` wiederholen.
+Körper, Hände, Gesichter und Haare stammen aus [Average Man und Average Woman von vinish.dev](https://vinish.dev/free-3d-models/base-bodies), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Velvet Royale reduziert die Geometrie, passt die Proportionen an das gemeinsame Animationsskelett an und erstellt daraus eigene, texturierte Kleidungsflächen. Der Export lässt sich mit `python3 scripts/prepare-heads.py man-average.glb woman-average.glb public/heads.json` wiederholen.

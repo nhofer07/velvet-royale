@@ -347,17 +347,18 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         curl=side===1?.83:.79
       }else if(name==='clap'){
         const close=clapClose(time)
-        point=v(.015+side*mix(.192,-.006,close),-.178+side*.008*(1-close),-.474)
-        rotation=angle(-.13,-side*Math.PI/2,side*.085)
+        point=v(.015+side*mix(.192,.010,close),-.178+side*.010,-.474)
+        rotation=angle(-.13,-side*Math.PI/2,side*.035)
         curl=.05
       }else if(name==='wave'){
         const wave=reduce?0:waveSwing(time)
         point=v(.211+wave*.050,-.113-wave*.018,-.507+wave*.015)
         rotation=angle(.24+wave*.11,Math.PI+.19,-.22+wave*.55)
+        curl=.13
       }else if(name==='cheer'){
-        point=v(side*.214,.086+Math.sin(time*.009+side)*.035,-.476)
+        point=v(side*.202,.036+Math.sin(time*.009+side)*.035,-.521)
         rotation=angle(.11,-side*.27,-side*.23)
-        curl=.93
+        curl=.56
       }else{
         point=v(side*.143,-.255,-.495+bow*.037)
         rotation=angle(-1.04,-side*.18,-side*.30)
@@ -409,17 +410,18 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         }
       }else if(name==='clap'){
         const close=clapClose(time)
-        target.lerp(v(-.015+side*mix(.205,-.004,close),.282+side*.008*(1-close),.313),lift)
-        rotation.set(.17,-side*Math.PI/2,side*.085)
+        target.lerp(v(-.015+side*mix(.205,.012,close),.282+side*.010,.313),lift)
+        rotation.set(.17,-side*Math.PI/2,side*.035)
         curl=.04
       }else if(name==='wave'&&index===1){
         const swing=reduce?0:waveSwing(time)
         target.lerp(v(-.311-swing*.046,.548-swing*.023,.158+swing*.012),lift)
         rotation.set(.21+swing*.09,.08,.22+swing*.57)
+        curl=.13
       }else if(name==='cheer'){
-        target.lerp(v(side*.309,.725+Math.sin(time*.009+side)*.034,.112),lift)
+        target.lerp(v(side*.302,.678+Math.sin(time*.009+side)*.034,.142),lift)
         rotation.set(.11,side*.20,side*.28)
-        curl=.96
+        curl=.56
       }else if(name==='bow'){
         target.lerp(v(side*.157,.064,.175),lift)
         rotation.set(2.12,side*.20,side*.30)
