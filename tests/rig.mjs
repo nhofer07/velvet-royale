@@ -142,7 +142,7 @@ for(const name of ['clap','wave','cheer','bow','smoke']){
 for(const name of Object.keys(models)){
   const human=makeHuman(0x75314c,name,0)
   const headSurfaces=human.mesh.children.filter(child=>child.isSkinnedMesh).slice(1)
-  assert.equal(headSurfaces.length,6,name+' head materials')
+  assert.equal(headSurfaces.length,5,name+' head materials')
   human.joints.head.rotation.y=.35
   human.mesh.updateMatrixWorld(true)
   human.mesh.skeleton.update()

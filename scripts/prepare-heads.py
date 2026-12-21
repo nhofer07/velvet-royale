@@ -78,11 +78,13 @@ def export(path, cutoff):
         uv = accessor(attrs['TEXCOORD_0']) if 'TEXCOORD_0' in attrs else None
         faces = [i for i, in accessor(primitive['indices'])]
         if primitive['material'] == 0:
-            body_faces = [v for i in range(0, len(faces), 3)
-                          if max(positions[v][1] for v in faces[i:i+3]) <= cutoff+.013
-                          for v in faces[i:i+3]]
-            spacing = lambda p: .004 if abs(p[0]) > (0.62 if cutoff > 1.5 else .56) else .009
-            body_faces = collapse(body_faces, positions, spacing)
+            def spacing(p):
+                if p[1] > cutoff-.045 and abs(p[0]) < .14:
+                    return .0028
+                if abs(p[0]) > (0.62 if cutoff > 1.5 else .56):
+                    return .004
+                return .009
+            body_faces = collapse(faces, positions, spacing)
             skin_count = len(body_faces)
             skin_size = len(positions)
             garment = data['meshes'][0]['primitives'][6]
@@ -105,21 +107,19 @@ def export(path, cutoff):
                 'skinCount': skin_count,
                 'skeleton': skeleton
             }
-            faces = [v for i in range(0, len(faces), 3)
-                     if min(positions[v][1] for v in faces[i:i + 3]) >= cutoff - .016
-                     and max(positions[v][1] for v in faces[i:i + 3]) >= cutoff - .002
-                     for v in faces[i:i + 3]]
-            neck = [positions[v] for v in set(faces) if abs(positions[v][1] - cutoff) < .008]
+            neck = [p for p in positions if abs(p[0]) < .072 and abs(p[1] - cutoff) < .008]
             if not neck:
                 raise ValueError(f'No neck contour in {path}')
             x, _, z = zip(*neck)
             landmark = [(min(z) + max(z)) / 2, max(x), (max(z) - min(z)) / 2]
-        if primitive['material'] in (0, 5):
+            continue
+        if primitive['material'] == 5:
             faces = collapse(faces, positions, lambda p: .0038)
         used = list(dict.fromkeys(faces))
         index = {vertex: i for i, vertex in enumerate(used)}
         pbr = material['pbrMetallicRoughness']
         groups.append({
+            'material': primitive['material'],
             'position': encode([round(c * 10000) for v in used for c in positions[v]], 'h'),
             'normal': encode([round(c * 32767) for v in used for c in normals[v]], 'h'),
             'uv': encode([round(max(0, min(1, c)) * 65535) for v in used for c in uv[v]], 'H') if uv else None,

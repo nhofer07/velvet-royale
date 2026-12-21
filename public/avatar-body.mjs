@@ -61,8 +61,24 @@ function transfers(body,model){
   return body.skeleton.map(([name])=>records[name])
 }
 
+export function fitHeadPoint(vertex,template,neckCut,destination){
+  const offsetY=vertex.y-template.cutoff
+  const neckShare=1-T.MathUtils.smoothstep(offsetY,0,.065)
+  const jaw=T.MathUtils.smoothstep(offsetY,.020,.040)*
+    (1-T.MathUtils.smoothstep(offsetY,.085,.125))
+  const sx=T.MathUtils.lerp(1,neckCut.scaleX,neckShare)*(1-jaw*(neckCut.female?.045:.025))
+  const sz=T.MathUtils.lerp(1,neckCut.scaleZ,neckShare)
+  return destination.set(vertex.x*sx,neckCut.cut+.006+offsetY*neckCut.scaleY,
+    neckCut.center+(vertex.z-template.neck[0])*sz)
+}
+
 export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut}){
-  const {body,cutoff,neck}=template
+  const {body,cutoff}=template
+  const sourceHip=body.skeleton.find(([name])=>name==='Hips')[1][1]
+  const sourceChest=body.skeleton.find(([name])=>name==='Spine2')[1][1]
+  const {points:rig}=model
+  const sourceHeight=female?1.6526:1.773
+  const scale=model.height/sourceHeight
   const transforms=transfers(body,model)
   const src=decode(body.position,Int16Array)
   const sourceJoints=decode(body.joints,Uint8Array)
@@ -70,7 +86,7 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut}
   const points=new Float32Array(src.length)
   const indices=new Uint16Array(sourceJoints.length)
   const weights=new Float32Array(sourceWeights.length)
-  const vertex=vector(), relative=vector(), fitted=vector()
+  const vertex=vector(), relative=vector(), fitted=vector(), aligned=vector()
   for(let i=0;i<src.length/3;i++){
     vertex.fromArray(src,i*3).multiplyScalar(.0001)
     fitted.set(0,0,0)
@@ -90,10 +106,39 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut}
       }
       fitted.addScaledVector(relative.add(transfer.center),weight)
     }
-    if(!firstPerson&&Math.abs(vertex.x)<.08&&vertex.y>cutoff-.07){
-      const blend=T.MathUtils.smoothstep(vertex.y,cutoff-.07,cutoff-.012)
-      const alignedY=neckCut.cut+.006+(vertex.y-cutoff)*neckCut.scaleY
-      fitted.lerp(vector(vertex.x*neckCut.scaleX,alignedY,neckCut.center+(vertex.z-neck[0])*neckCut.scaleZ),blend)
+    if(model.dancer){
+      // Keep the source torso and pelvis cross-sections while fitting the
+      // vertical landmarks. Taper into the joint fit at shoulders and thighs.
+      const rise=T.MathUtils.clamp((vertex.y-sourceHip)/(sourceChest-sourceHip),0,1)
+      const coreY=T.MathUtils.lerp(rig.spine05.y,rig.spine01.y,rise)+
+        (Math.min(0,vertex.y-sourceHip)+Math.max(0,vertex.y-sourceChest))*scale
+      const center=T.MathUtils.lerp(rig.spine05.z,rig.spine01.z,rise)
+      const lateral=1-T.MathUtils.smoothstep(Math.abs(vertex.x),.135,.19)
+      const lower=T.MathUtils.smoothstep(vertex.y,sourceHip-.21,sourceHip-.055)
+      const upper=1-T.MathUtils.smoothstep(vertex.y,sourceChest+.015,cutoff-.07)
+      aligned.set(vertex.x*scale,coreY,vertex.z*scale+center+.018*rise)
+      fitted.lerp(aligned,lateral*lower*upper)
+    }
+    if(!firstPerson&&Math.abs(vertex.x)<.125&&vertex.y>cutoff-.085){
+      const blend=T.MathUtils.smoothstep(vertex.y,cutoff-.085,cutoff-.012)
+      fitted.lerp(fitHeadPoint(vertex,template,neckCut,aligned),blend)
+      const headWeight=T.MathUtils.smoothstep(vertex.y,cutoff+.006,cutoff+.063)
+      const shared=T.MathUtils.smoothstep(vertex.y,cutoff-.045,cutoff-.009)
+      if(shared>0){
+        const merged=new Map()
+        for(let k=0;k<4;k++){
+          const index=indices[i*4+k]
+          merged.set(index,(merged.get(index)??0)+weights[i*4+k]*(1-shared))
+        }
+        merged.set(neckCut.headIndex,(merged.get(neckCut.headIndex)??0)+shared*headWeight)
+        merged.set(neckCut.neckIndex,(merged.get(neckCut.neckIndex)??0)+shared*(1-headWeight))
+        const strongest=[...merged].sort((a,b)=>b[1]-a[1]).slice(0,4)
+        const sum=strongest.reduce((total,[,weight])=>total+weight,0)
+        for(let k=0;k<4;k++){
+          indices[i*4+k]=strongest[k]?.[0]??0
+          weights[i*4+k]=(strongest[k]?.[1]??0)/sum
+        }
+      }
     }
     fitted.toArray(points,i*3)
   }
@@ -121,7 +166,7 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut}
     else if(model.dancer){
       if(i>=body.skinCount) material=1
     }else if(y<.531) material=2
-    else if(x<armMax-.012&&y<.875){
+    else if(x<armMax-.012&&y*crown<cutoff-.025){
       const sleeve=x>shoulder
       const shirt=!sleeve&&z>.027&&y>.676&&x<(y-.65)*.32
       material=sleeve&&x>armMax-.042||shirt?4:1
@@ -140,13 +185,16 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut}
     const layer=new T.BufferGeometry()
     for(const [name,attr] of Object.entries(geometry.attributes)) layer.setAttribute(name,attr)
     if(!skin) layer.setAttribute('uv',new T.BufferAttribute(fabricUv,2))
-    const faces=[]
+    const faces=new Uint16Array(groups.reduce((count,triangles,material)=>
+      (material===0)===skin?count+triangles.length:count,0))
+    let start=0
     groups.forEach((triangles,material)=>{
       if((material===0)!==skin||!triangles.length) return
-      layer.addGroup(faces.length,triangles.length,material)
-      faces.push(...triangles)
+      layer.addGroup(start,triangles.length,material)
+      faces.set(triangles,start)
+      start+=triangles.length
     })
-    layer.setIndex(faces)
+    layer.setIndex(new T.BufferAttribute(faces,1))
     layer.boundingSphere=geometry.boundingSphere.clone()
     return layer
   })

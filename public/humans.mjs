@@ -1,5 +1,5 @@
 import * as T from '/three.module.min.js'
-import {fitAvatarBody} from '/avatar-body.mjs'
+import {fitAvatarBody,fitHeadPoint} from '/avatar-body.mjs'
 
 const down=new T.Vector3(0,-1,0)
 const sideNames=['L','R']
@@ -213,7 +213,7 @@ function basisForPalm(points,side){
 
 const skinGroups=new Set([0,5,7])
 
-function splitGeometry(model,firstPerson,headCut){
+function splitGeometry(model,firstPerson){
   const source=model.geometry
   const {skinIndex,skinWeight,position}=source.attributes
   const arms=new Set()
@@ -233,11 +233,10 @@ function splitGeometry(model,firstPerson,headCut){
     geometry.boundingSphere=source.boundingSphere.clone()
     const indices=[]
     for(const {start,count,materialIndex} of source.groups){
-      if(skinGroups.has(materialIndex)!==isSkin||headCut&&[5,7].includes(materialIndex)) continue
+      if(skinGroups.has(materialIndex)!==isSkin) continue
       const from=indices.length
       for(let i=start;i<start+count;i+=3){
         const a=source.index.getX(i), b=source.index.getX(i+1), c=source.index.getX(i+2)
-        if(headCut&&materialIndex===0&&Math.max(position.getY(a),position.getY(b),position.getY(c))>headCut) continue
         if(!firstPerson||arms.has(a)&&arms.has(b)&&arms.has(c)) indices.push(a,b,c)
       }
       if(indices.length>from) geometry.addGroup(from,indices.length-from,materialIndex)
@@ -289,8 +288,8 @@ export async function loadHeads(){
   }
 }
 
-function fitHead(model,head){
-  const cut=model.height-(model.dancer?.234:.248)
+function fitHead(model,head,female){
+  const cut=model.height-(female?.249:.255)
   const position=model.geometry.attributes.position
   let halfWidth=0, back=Infinity, front=-Infinity
   for(let i=0;i<position.count;i++){
@@ -301,33 +300,27 @@ function fitHead(model,head){
       front=Math.max(front,z)
     }
   }
-  const [offset,width,depth]=head.neck
+  const [,width,depth]=head.neck
   const neckIndex=model.joints.findIndex(([name])=>name==='neck01')
   const headIndex=model.joints.findIndex(([name])=>name==='head')
   const center=Number.isFinite(front+back)?(front+back)*.5:model.points.head.z-.015
-  const scaleY=(model.height-cut)/(model.dancer?.222:.244)
+  const scaleY=female?1.035:1.04
   const scaleX=T.MathUtils.clamp(halfWidth/width,.82,1.22)
   const scaleZ=T.MathUtils.clamp((front-back)*.5/depth,.85,1.23)
-  const surfaces=head.groups.map((group,index)=>{
+  const neckCut={cut,center,scaleX,scaleY,scaleZ,neckIndex,headIndex,female}
+  const point=vector()
+  const surfaces=head.groups.map(group=>{
     const geometry=new T.BufferGeometry()
     const vertices=decode(group.position,Int16Array)
     const coords=new Float32Array(vertices.length)
     const skinIndex=new Uint16Array(vertices.length/3*4)
     const skinWeight=new Float32Array(skinIndex.length)
     for(let i=0;i<vertices.length;i+=3){
-      const offsetY=vertices[i+1]*.0001-head.cutoff
-      const taper=Math.max(0,1-Math.max(0,offsetY)/.055)
-      const sx=1+taper*(scaleX-1)
-      const sz=1+taper*(scaleZ-1)
-      coords[i]=vertices[i]*.0001*sx
-      coords[i+1]=cut+.006+offsetY*scaleY
-      coords[i+2]=center+(vertices[i+2]*.0001-offset)*sz
-      const weight=index===0?T.MathUtils.smoothstep(offsetY,.008,.062):1
-      const boneSlot=i/3*4
-      skinIndex[boneSlot]=headIndex
-      skinIndex[boneSlot+1]=neckIndex
-      skinWeight[boneSlot]=weight
-      skinWeight[boneSlot+1]=1-weight
+      point.fromArray(vertices,i).multiplyScalar(.0001)
+      if(group.material===1||group.material===2) point.z-=.0015
+      fitHeadPoint(point,head,neckCut,point).toArray(coords,i)
+      skinIndex[i/3*4]=headIndex
+      skinWeight[i/3*4]=1
     }
     geometry.setAttribute('position',new T.BufferAttribute(coords,3))
     geometry.setAttribute('normal',new T.BufferAttribute(Float32Array.from(decode(group.normal,Int16Array),n=>n/32767),3))
@@ -337,16 +330,16 @@ function fitHead(model,head){
     geometry.setIndex(new T.BufferAttribute(decode(group.index,Uint16Array),1))
     return {...group,geometry}
   })
-  return {cut:cut+.017,neckCut:{cut,center,scaleX,scaleY,scaleZ},surfaces,textures:head.textures}
+  return {neckCut,surfaces,textures:head.textures}
 }
 
-function attachHead(parent,head,skin,hair){
-  const materials=head.surfaces.map((surface,index)=>{
+function attachHead(parent,head,hair){
+  const materials=head.surfaces.map(surface=>{
     const color=new T.Color().setRGB(...surface.color)
-    if(index===0) color.setHex(skin)
-    if(index===5) color.setHex(hair)
+    if(surface.material===1) color.multiplyScalar(.62)
+    if(surface.material===5) color.setHex(hair)
     const material=new T.MeshStandardMaterial({
-      color,roughness:surface.roughness,metalness:0,
+      color,roughness:surface.material===1?.36:surface.roughness,metalness:0,
       map:head.textures[surface.map]??null,normalMap:head.textures[surface.normalMap]??null,
       side:surface.doubleSided?T.DoubleSide:T.FrontSide
     })
@@ -391,7 +384,7 @@ export function prepareHumans(data,fabrics={},heads={}){
     ]
     const female=model.dancer||variant==='guest'
     const template=heads[female?'female':'male']
-    const head=template?(model.fittedHead??=fitHead(model,template)):null
+    const head=template?(model.fittedHead??=fitHead(model,template,female)):null
     const key=firstPerson?'fittedArms':'fittedBody'
     if(template?.body&&!model[key]){
       model[key]=fitAvatarBody(template,model,decode,{female,firstPerson,neckCut:head.neckCut})
@@ -412,7 +405,7 @@ export function prepareHumans(data,fabrics={},heads={}){
       materials[0].needsUpdate=true
     }
     const [skinGeometry,clothesGeometry]=fitted?.layers??(firstPerson?
-      (model.armGeometry??=splitGeometry(model,true)):(model.layers??=splitGeometry(model,false,head?.cut)))
+      (model.armGeometry??=splitGeometry(model,true)):(model.layers??=splitGeometry(model,false)))
     const mesh=new T.SkinnedMesh(skinGeometry,materials)
     const clothing=new T.SkinnedMesh(clothesGeometry,materials)
     // Skinned bounds computed before animation cannot describe every dance pose.
@@ -491,7 +484,7 @@ export function prepareHumans(data,fabrics={},heads={}){
     }
     const setBody=value=>{if(!model.dancer) setMorph(0,value)}
     const {eyes,dispose:disposeHead}=firstPerson?{eyes:[],dispose:()=>{}}:
-      head?attachHead(mesh,head,skin,hair):makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
+      head?attachHead(mesh,head,hair):makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
     const {points}=model
     const arms=sideNames.map(side=>{
       const upper=joints['upperarm01.'+side], lower=joints['lowerarm01.'+side], wrist=joints['wrist.'+side]
@@ -528,8 +521,8 @@ export function prepareHumans(data,fabrics={},heads={}){
 export function animateSoftTissue(human,time,enabled){
   if(!human.dancer||!enabled) return
   const springs=human.softTissue??=[
-    {joint:human.joints.spine01,frequency:5.2,damping:.55,offset:0,speed:0},
-    {joint:human.joints.root,frequency:4.2,damping:.62,offset:0,speed:0}
+    {joint:human.joints.spine01,frequency:6.3,damping:.93,offset:0,speed:0},
+    {joint:human.joints.root,frequency:6.0,damping:.96,offset:0,speed:0}
   ]
   human.mesh.updateWorldMatrix(true,true)
   const point=vector()
@@ -546,7 +539,7 @@ export function animateSoftTissue(human,time,enabled){
         spring.speed+=(-acceleration-2*spring.damping*omega*spring.speed-omega**2*spring.offset)*step
         spring.offset+=spring.speed*step
       }
-      spring.offset=Math.max(-.032,Math.min(.032,spring.offset))
+      spring.offset=T.MathUtils.clamp(spring.offset,-.006,.006)
       spring.velocity=velocity
     }else{
       spring.offset=0;spring.speed=0;spring.velocity=0
