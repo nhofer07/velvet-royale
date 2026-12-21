@@ -38,9 +38,9 @@ export function roulettePose(ms,number){
   }
 }
 
-export function reelStep(ms,lane,from,to){
+export function reelStep(ms,lane,from,to,size=symbols.length){
   const progress=clamp((ms-lane*70)/(1380+lane*180))
-  const steps=24+lane*6+mod(to-from,symbols.length)
+  const steps=24+lane*6+mod(to-from,size)
   return from+steps*(1-(1-progress)**2)
 }
 
@@ -80,7 +80,7 @@ export const loungeOffers={
 
 export const seats=Object.fromEntries(
   [
-    ['slots',[-7.87,-6.15,-4.43],[-1.5,-1.5,-1.5]],
+    ['slots',[-7.87,-6.15,-4.43,-9.59],[-1.5,-1.5,-1.5,-1.5]],
     ['roulette',[-1.18,0,1.18],[-2.43,-2.43,-2.43]],
     ['blackjack',[4.80,6.23,7.66],[-.81,-.63,-.81]],
     ['bar',[-1.37,0,1.37].map(x=>barLayout.x+x),Array(3).fill(barLayout.z-1.07)],
@@ -140,15 +140,16 @@ export function classicMultiplier(reels){
   if(reels[0]===reels[1]&&reels[1]===reels[2]) return reels[0]==='7'?25:12
   return reels[0]===reels[1]||reels[1]===reels[2]?2:0
 }
-export function vaultAward(grid){return grid[1].filter(symbol=>symbol==='✧').length>=3?5:0}
+export function vaultAward(grid){return grid.flat().filter(symbol=>symbol==='✧').length>=3?10:0}
+export const cloverSymbols=['☘','✦','◈','♣','7','✿','◇','✦','◈','♣','7','✿','◇','✦','◈','♣']
 export const defaultCabinetGame='vault'
 const linePatterns=[[0,0,0,0,0],[1,1,1,1,1],[2,2,2,2,2],[0,1,2,1,0],[2,1,0,1,2]]
 export const cabinetGames={
   vault:{
     title:'Sternengruft', mark:'✷', tone:'#ffd78e', backdrop:'#33233d',
-    label:'5 Linien · Freispiele', payouts:[3.5,8.5,27.5],
-    symbols:['☾','✷','◈','⌬','✦','☾','△','✷','◈','✧'],
-    rules:['3 / 4 / 5 gleiche ab links: 3,5× / 8,5× / 27,5×','✷ verdoppelt den Gewinn seiner Linie','Ab 3 ✧ in der Mitte: 5 Freispiele']
+    label:'5 Linien · Freispiele', payouts:[0.6,1.5,5],
+    symbols:['☾','✷','◈','⌬','✦','☾','△','✷','◈','☾','✷','◈','⌬','✦','☾','△','✷','◈','☾','✧'],
+    rules:['3 / 4 / 5 gleiche ab links: 0,6× / 1,5× / 5×','✷ verdoppelt den Gewinn seiner Linie','3+ ✧ überall geben 10 Freispiele; ein Symbol expandiert in der Bonusrunde']
   },
   reef:{
     title:'Nebelriff', mark:'❋', tone:'#83efdf', backdrop:'#12444b',
@@ -198,6 +199,21 @@ export const cabinetGames={
     symbols:['⬢','⬢','⬡','◈','◈','△','◉','⌬','△','⬢','✦','◉','◈','△'],
     rules:['5+ gleiche Symbole, seitlich verbunden','5 / 6 / 7–8 Zeichen: 8× / 13× / 23×','Ab 9 Zeichen: 38×']
 
+  },
+  clover:{
+    title:'Kleeblatt-Labor', mark:'☘', tone:'#a5edb5', backdrop:'#173c2c',
+    label:'15 Felder · Kleeblatt-Feature', dedicated:true, scatter:'☘', scatterPay:[2,4,8],
+    payouts:[4,10,27],
+    symbols:cloverSymbols,
+    rules:['3 / 4 / 5 gleiche ab links: 4× / 10× / 27×','4+ Kleeblätter starten das Feature','5 Bonus-Spins · Kleeblätter fügen Spins hinzu']
+  }
+}
+
+export function expandCabinetSymbol(grid,symbol){
+  const expanded=grid[0].flatMap((_,column)=>grid.some(row=>row[column]===symbol)?[column]:[])
+  return {
+    grid:grid.map(row=>row.map((value,column)=>expanded.includes(column)?symbol:value)),
+    expanded
   }
 }
 

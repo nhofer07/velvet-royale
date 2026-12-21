@@ -2,191 +2,210 @@
   {
     "variant": "classic",
     "paidRounds": 250000,
-    "paidHit": 0.306548,
-    "paidNetWin": 0.306548,
+    "paidHit": 0.3071,
+    "paidNetWin": 0.3071,
     "paidBreakEven": 0,
     "bonusTrigger": 0,
     "freeSpins": 0,
     "freeHit": null,
-    "cycleNetWin": 0.306548,
+    "cycleNetWin": 0.3071,
     "cycleBreakEven": 0,
-    "rtp": 0.954256,
+    "rtp": 0.9507,
     "rtpCI95": [
-      0.9442687096908184,
-      0.9642432903091815
+      0.9407884793489883,
+      0.9606115206510116
     ],
-    "sd": 2.547778140097329,
+    "sd": 2.528449145666238,
     "max": 25
   },
   {
     "variant": "vault",
     "paidRounds": 250000,
-    "paidHit": 0.107648,
-    "paidNetWin": 0.107648,
+    "paidHit": 0.14308,
+    "paidNetWin": 0.067756,
     "paidBreakEven": 0,
-    "bonusTrigger": 0.00846,
-    "freeSpins": 10978,
-    "freeHit": 0.1062124248496994,
-    "cycleNetWin": 0.110404,
+    "bonusTrigger": 0.027012,
+    "freeSpins": 82418,
+    "freeHit": 0.1849231963891383,
+    "cycleNetWin": 0.08596,
     "cycleBreakEven": 0,
-    "rtp": 0.969936,
+    "rtp": 0.9410364000003149,
     "rtpCI95": [
-      0.9529851771063093,
-      0.9868868228936908
+      0.9100060661841616,
+      0.9720667338164681
     ],
-    "sd": 4.324189513696619,
-    "max": 110
+    "sd": 7.915901483712562,
+    "max": 350.5
   },
   {
     "variant": "reef",
     "paidRounds": 250000,
-    "paidHit": 0.2605,
-    "paidNetWin": 0.2605,
+    "paidHit": 0.25868,
+    "paidNetWin": 0.25868,
     "paidBreakEven": 0,
     "bonusTrigger": 0,
     "freeSpins": 0,
     "freeHit": null,
-    "cycleNetWin": 0.2605,
+    "cycleNetWin": 0.25868,
     "cycleBreakEven": 0,
-    "rtp": 0.961543199999334,
+    "rtp": 0.9535955999993341,
     "rtpCI95": [
-      0.9525424034628456,
-      0.9705439965358225
+      0.9445918903719979,
+      0.9625993096266703
     ],
-    "sd": 2.296121565430728,
+    "sd": 2.2968647008510654,
     "max": 20
   },
   {
     "variant": "polar",
     "paidRounds": 250000,
-    "paidHit": 0.155492,
-    "paidNetWin": 0.155492,
+    "paidHit": 0.154828,
+    "paidNetWin": 0.154828,
     "paidBreakEven": 0,
     "bonusTrigger": 0,
     "freeSpins": 0,
     "freeHit": null,
-    "cycleNetWin": 0.155492,
+    "cycleNetWin": 0.154828,
     "cycleBreakEven": 0,
-    "rtp": 0.9733296000000761,
+    "rtp": 0.9582824000000751,
     "rtpCI95": [
-      0.9597374197992645,
-      0.9869217802008876
+      0.9448964613001394,
+      0.9716683387000109
     ],
-    "sd": 3.467392908370291,
+    "sd": 3.414780280595856,
     "max": 58.2
   },
   {
     "variant": "orchard",
     "paidRounds": 250000,
-    "paidHit": 0.144452,
-    "paidNetWin": 0.144452,
+    "paidHit": 0.143584,
+    "paidNetWin": 0.143584,
     "paidBreakEven": 0,
     "bonusTrigger": 0,
     "freeSpins": 0,
     "freeHit": null,
-    "cycleNetWin": 0.144452,
+    "cycleNetWin": 0.143584,
     "cycleBreakEven": 0,
-    "rtp": 0.953912,
+    "rtp": 0.94655,
     "rtpCI95": [
-      0.9395336827517176,
-      0.9682903172482824
+      0.9322710777289913,
+      0.9608289222710087
     ],
-    "sd": 3.6679380735414338,
+    "sd": 3.6425822119920213,
     "max": 88
   },
   {
     "variant": "midnight",
     "paidRounds": 250000,
-    "paidHit": 0.216596,
-    "paidNetWin": 0.216596,
+    "paidHit": 0.216788,
+    "paidNetWin": 0.216788,
     "paidBreakEven": 0,
     "bonusTrigger": 0,
     "freeSpins": 0,
     "freeHit": null,
-    "cycleNetWin": 0.216596,
+    "cycleNetWin": 0.216788,
     "cycleBreakEven": 0,
-    "rtp": 0.9578963999996789,
+    "rtp": 0.9577131999996774,
     "rtpCI95": [
-      0.9482520629966292,
-      0.9675407370027286
+      0.9480570357625441,
+      0.9673693642368107
     ],
-    "sd": 2.460290051798382,
+    "sd": 2.4633072033503485,
     "max": 41.1
   },
   {
     "variant": "citadel",
     "paidRounds": 250000,
-    "paidHit": 0.185888,
-    "paidNetWin": 0.14676,
-    "paidBreakEven": 0.039128,
+    "paidHit": 0.1866,
+    "paidNetWin": 0.147056,
+    "paidBreakEven": 0.039544,
     "bonusTrigger": 0,
     "freeSpins": 0,
     "freeHit": null,
-    "cycleNetWin": 0.14676,
-    "cycleBreakEven": 0.039128,
-    "rtp": 0.93968,
+    "cycleNetWin": 0.147056,
+    "cycleBreakEven": 0.039544,
+    "rtp": 0.948652,
     "rtpCI95": [
-      0.9229328853154186,
-      0.9564271146845813
+      0.931972481623588,
+      0.9653315183764121
     ],
-    "sd": 4.272223133821783,
-    "max": 434
+    "sd": 4.254979177656127,
+    "max": 329
   },
   {
     "variant": "neon",
     "paidRounds": 250000,
-    "paidHit": 0.23912,
-    "paidNetWin": 0.23912,
+    "paidHit": 0.236748,
+    "paidNetWin": 0.236748,
     "paidBreakEven": 0,
     "bonusTrigger": 0,
     "freeSpins": 0,
     "freeHit": null,
-    "cycleNetWin": 0.23912,
+    "cycleNetWin": 0.236748,
     "cycleBreakEven": 0,
-    "rtp": 0.9572904000005891,
+    "rtp": 0.941231200000566,
     "rtpCI95": [
-      0.9464606130420902,
-      0.968120186959088
+      0.9305101908940996,
+      0.9519522091070325
     ],
-    "sd": 2.762700754719103,
-    "max": 85.6
+    "sd": 2.7349513026700176,
+    "max": 64.2
   },
   {
     "variant": "solar",
     "paidRounds": 250000,
-    "paidHit": 0.179716,
-    "paidNetWin": 0.179716,
+    "paidHit": 0.179944,
+    "paidNetWin": 0.179944,
     "paidBreakEven": 0,
     "bonusTrigger": 0,
     "freeSpins": 0,
     "freeHit": null,
-    "cycleNetWin": 0.179716,
+    "cycleNetWin": 0.179944,
     "cycleBreakEven": 0,
-    "rtp": 0.9490839999996276,
+    "rtp": 0.954966799999624,
     "rtpCI95": [
-      0.9389473655789216,
-      0.9592206344203336
+      0.9447995572476762,
+      0.9651340427515718
     ],
-    "sd": 2.5858761277311304,
-    "max": 55.5
+    "sd": 2.5936843754968915,
+    "max": 70.6
   },
   {
     "variant": "forge",
     "paidRounds": 250000,
-    "paidHit": 0.08384,
-    "paidNetWin": 0.08384,
+    "paidHit": 0.083568,
+    "paidNetWin": 0.083568,
     "paidBreakEven": 0,
     "bonusTrigger": 0,
     "freeSpins": 0,
     "freeHit": null,
-    "cycleNetWin": 0.08384,
+    "cycleNetWin": 0.083568,
     "cycleBreakEven": 0,
-    "rtp": 0.952604,
+    "rtp": 0.955624,
     "rtpCI95": [
-      0.9387032666049814,
-      0.9665047333950186
+      0.9416430961106368,
+      0.9696049038893633
     ],
-    "sd": 3.5461054579129025,
+    "sd": 3.566557114633468,
     "max": 46
+  },
+  {
+    "variant": "clover",
+    "paidRounds": 250000,
+    "paidHit": 0.129776,
+    "paidNetWin": 0.129776,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0.005288,
+    "freeSpins": 23731,
+    "freeHit": 0.17803716657536556,
+    "cycleNetWin": 0.129776,
+    "cycleBreakEven": 0,
+    "rtp": 0.9646008000000016,
+    "rtpCI95": [
+      0.9479460189824727,
+      0.9812555810175305
+    ],
+    "sd": 4.248668626920644,
+    "max": 178.6
   }
 ]

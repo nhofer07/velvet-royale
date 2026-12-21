@@ -1,7 +1,7 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
 import {prepareHumans,loadFabrics,loadHeads,loadPortraits} from '/humans.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetDisplaySymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
+import {symbols,cloverSymbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetDisplaySymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 const modelResponse=await fetch('/humans.json')
 if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
@@ -58,13 +58,14 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   const wagerMeshes=new Map(), trays=new Map()
   let chipSelection=25
   const clickMat=new T.MeshBasicMaterial({visible:false})
-  const slotSpins=new Map(), classicWins=new Map(), slotStops=Array.from({length:3},()=>[2,1,0])
+  const slotSpins=new Map(), classicWins=new Map(), slotStops=[[2,1,0],[2,1,0],[2,1,0],[2,1,0,1,2]]
   let cabinetSpin=null, blackjackStake=null, controlTouch=null, cabinetCelebration=null
   let cabinetGame=defaultCabinetGame, cabinetMode='game'
   const cabinetStops=Object.fromEntries(Object.keys(cabinetGames).map(id=>[id,[0,1,2,3,4]]))
   const cabinetResults={}, cabinetPrints=new Map()
   const cabinet={game:null,menu:null,info:null,header:null,frame:null,bet:null,credit:null}
   let cabinetCredit=1000, cabinetFree=0
+  let cabinetBonusState=null
   const floor=new T.Group()
   scene.add(floor)
   const mat=(color,metalness=.1,roughness=.65,emissive=0x000000,intensity=0)=>new T.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity:intensity})
@@ -289,8 +290,8 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   }
   cabinetScreen.texture.colorSpace=T.SRGBColorSpace
   cabinetScreen.texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
-  const animatedReels=Array.from({length:3},()=>[])
-  const slotLevers=[], slotHeaders=[]
+  const animatedReels=Array.from({length:4},()=>[])
+  const slotLevers=[], slotHeaders=Array(4)
   const reelPalette=['#397daa','#a82c35','#b37825','#3b3051','#317c61','#873c69']
   const symbolArt=symbols.map((letter,index)=>new T.MeshBasicMaterial({
     map:canvasTexture(192,134,(c,w,h)=>{
@@ -303,7 +304,23 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       c.fillStyle=ink;c.fillText(letter,w/2,h*.54)
     }),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
   }))
-  for(let i=-1;i<=1;i++){
+  const cloverSymbolArt=cloverSymbols.map((letter,index)=>new T.MeshBasicMaterial({
+    map:canvasTexture(192,134,(c,w,h)=>{
+      const ink=c.createLinearGradient(0,20,0,h-18)
+      ink.addColorStop(0,'#f3ffd5');ink.addColorStop(.24,index%2?'#b68a3a':'#388452')
+      ink.addColorStop(.64,index%2?'#78612d':'#22533b');ink.addColorStop(1,'#172a21')
+      c.textBaseline='middle';c.textAlign='center';c.font=`900 ${letter==='7'?101:108}px Georgia`
+      c.shadowColor='#172b1b66';c.shadowBlur=6;c.shadowOffsetY=3
+      c.lineWidth=4;c.strokeStyle='#13281d';c.strokeText(letter,w/2,h*.54)
+      c.fillStyle=ink;c.fillText(letter,w/2,h*.54)
+    }),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
+  }))
+  for(let i=-2;i<=1;i++){
+    const machineIndex=i===-2?3:i+1
+    const cloverMachine=i===-2
+    const reelSet=cloverMachine?cloverSymbols:symbols
+    const reelArt=cloverMachine?cloverSymbolArt:symbolArt
+    const reelCount=cloverMachine?5:3
     const s=group(slotStage,i*1.72,.18,-.34+Math.abs(i)*.27)
     s.rotation.y=i*-.10
     box(s,1.36,.1,.76,0,.052,0,brass)
@@ -324,14 +341,15 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         box(s,.031,1.401,.06,side,1.50,.393,rail)
         box(s,.009,1.378,.014,side,1.50,.431,mint)
       }
-    }
-    else slotHeaders[i+1]=sign(s,'ROYALE','SLOTS','#ffb4db',0,2.056,.351,1.08,.334)
+    }else if(cloverMachine){
+      slotHeaders[machineIndex]=sign(s,'KLEEBLATT','LABOR','#a5edb5',0,2.056,.351,1.08,.334)
+    }else slotHeaders[machineIndex]=sign(s,'ROYALE','SLOTS','#ffb4db',0,2.056,.351,1.08,.334)
     box(s,1.11,.63,.094,0,1.51,.338,polished)
     box(s,1.01,.55,.10,0,1.51,.388,rail)
 
     for(const side of [-.57,.57]){
       box(s,.021,1.36,.028,side,1.57,.324,polished)
-      box(s,.009,1.27,.028,side,1.57,.340,secretMachine?mint:amber)
+      box(s,.009,1.27,.028,side,1.57,.340,secretMachine||cloverMachine?mint:amber)
       box(s,.05,.62,.05,side,.51,.31,brass)
     }
     box(s,1.04,.11,.43,0,.98,.31,walnut)
@@ -345,7 +363,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       mesh(cabinet.game,new T.PlaneGeometry(1.025,.545),display,0,1.51,.464)
       const menuCanvas=canvasTexture(900,480,(c,w,h)=>{
         c.fillStyle='#0c1520';c.fillRect(0,0,w,h)
-        Object.values(cabinetGames).forEach((spec,index)=>{
+        Object.values(cabinetGames).filter(spec=>!spec.dedicated).forEach((spec,index)=>{
           const cellW=w/3,cellH=h/3,x=(index%3)*cellW,y=Math.floor(index/3)*cellH
           const shine=c.createRadialGradient(x+cellW*.5,y+cellH*.25,1,x+cellW*.5,y+cellH*.42,cellW*.56)
           shine.addColorStop(0,spec.backdrop);shine.addColorStop(1,'#0e111c')
@@ -358,7 +376,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         })
       })
       mesh(cabinet.menu,new T.PlaneGeometry(1.025,.545),new T.MeshBasicMaterial({map:menuCanvas}),0,1.51,.465)
-      const cabinetEntries=Object.keys(cabinetGames)
+      const cabinetEntries=Object.keys(cabinetGames).filter(id=>!cabinetGames[id].dedicated)
       cabinetEntries.forEach((id,index)=>{
         const x=(index%3-1)*.342, y=1.51+(1-Math.floor(index/3))*.182
         Object.assign(actionBox(s,'slots','variant:'+id,x,y,.47,.334,.176,.04).userData,{chair:'slots-2',mode:'menu'})
@@ -374,18 +392,21 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       }
 
     }
-    for(let j=-1;j<=1 && !secretMachine;j++){
-      const band=group(s,j*.321,1.51,.43)
-      for(let k=0;k<symbols.length;k++){
-        const a=k*tau/symbols.length
+    for(let j=0;j<reelCount && !secretMachine;j++){
+      const offset=j-(reelCount-1)/2
+      const spacing=cloverMachine ? .198 : .321
+      const band=group(s,offset*spacing,1.51,.43)
+      for(let k=0;k<reelSet.length;k++){
+        const a=k*tau/reelSet.length
         const tile=group(band,0,-Math.sin(a)*.172,Math.cos(a)*.172)
         tile.rotation.x=a
-        box(tile,.28,.165,.018,0,0,0,white)
-        mesh(tile,new T.PlaneGeometry(.266,.162),symbolArt[k],0,0,.01)
+        const tileWidth=cloverMachine ? .178 : .28
+        box(tile,tileWidth,.165,.018,0,0,0,white)
+        mesh(tile,new T.PlaneGeometry(tileWidth-.014,.162),reelArt[k],0,0,.01)
       }
-      band.rotation.x=-slotStops[i+1][j+1]*tau/symbols.length
-      animatedReels[i+1].push(band)
-      box(s,.11,.025,.072,j*.223,1.079,.407,j===1?magenta:amber)
+      band.rotation.x=-slotStops[machineIndex][j]*tau/reelSet.length
+      animatedReels[machineIndex].push(band)
+      box(s,.09,.025,.072,offset*spacing,1.079,.407,cloverMachine?mint:j===1?magenta:amber)
     }
     cyl(s,.077,.077,.082,.608,.91,.135,polished,20).rotation.z=Math.PI/2
     const lever=group(s,.664,.91,.135)
@@ -393,11 +414,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const knob=sphere(lever,.056,.021,.34,0,rouletteRed)
     lever.userData.knob=knob
     slotLevers.push(lever)
-    actionBox(s,'slots','lever',.693,1.15,.135,.23,.48,.26).userData.chair='slots-'+(i+1)
+    actionBox(s,'slots','lever',.693,1.15,.135,.23,.48,.26).userData.chair='slots-'+machineIndex
     if(!secretMachine){
       cabinetPanel(s,.40,.083,.0,1.139,.475,['START'],'#ffdeb4')
       box(s,.44,.101,.042,0,1.138,.444,teal)
-      actionBox(s,'slots','spin',0,1.139,.478,.44,.11,.08).userData.chair='slots-'+(i+1)
+      actionBox(s,'slots','spin',0,1.139,.478,.44,.11,.08).userData.chair='slots-'+machineIndex
     }
     seat(slotStage,i*1.72,1.03,aubergine)
   }
@@ -555,7 +576,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       for(let cell=-1;cell<4;cell++){
         const mid=pad+(cell+.5)*row+shift
         const symbol=cabinetDisplaySymbol(cabinetGame,lane,stop,cell,idle?result?.grid:null)
-        const bright=winning.has(cell*5+lane)&&cell>=0&&cell<3
+        const bright=(winning.has(cell*5+lane)||(cabinetGame==='vault'&&(result?.expanded??[]).includes(lane)))&&cell>=0&&cell<3
         c.strokeStyle=bright?spec.tone:'#f9eddf26';c.lineWidth=bright?3:1.5
         c.beginPath();c.roundRect(left+7,mid-row/2+5,col-14,row-10,13)
         if(bright){c.fillStyle=spec.tone+'40';c.fill()}
@@ -587,6 +608,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const result=cabinetResults[cabinetGame]
     const title=cabinetMode==='menu'?'VELVET SELECT':spec.title
     const subtitle=cabinetMode==='menu'?'SPIEL WÄHLEN':cabinetMode==='info'?'GEWINNTABELLE':
+      cabinetBonusState?.remaining>0&&cabinetGame==='vault'?`${cabinetBonusState.symbol??'BONUS'} · ${cabinetBonusState.remaining} FREISPIELE`:
       cabinetSpin?(cabinetFree?'FREISPIEL LÄUFT':'WALZEN LAUFEN'):cabinetFree?cabinetFree+' FREISPIELE':result?.net>0?'GEWINN  +'+result.net+' CHIPS':spec.label
     const balance=new Intl.NumberFormat('de-AT').format(cabinetCredit)
     cabinet.header.material=cabinetInk([title,subtitle],spec.tone,1.084/.228)
@@ -1215,17 +1237,19 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     }
   }
   let blackjackView=[[],[]], liveHand=false, lastSoloResult=null
+  let sharedClearRound=null, sharedClearAt=null, clearedSharedRound=null
+  let soloClearResult=null, soloClearAt=null, clearedSoloResult=null
   const clearingCards=[], clearingStakes=[]
   let blackjackChipRevealAt=0
-  function removeCard(key,card){
+  function removeCard(key,card,immediate=false){
     tableCards.delete(key)
-    if(reduce||!card.mesh.visible){
+    if(immediate||reduce||!card.mesh.visible){
       bj.remove(card.mesh);card.face.geometry.dispose();return
     }
     clearingCards.push({card,started:performance.now(),from:card.mesh.position.clone(),rotation:card.mesh.rotation.clone()})
   }
-  function clearStake(stake){
-    if(reduce){bj.remove(stake.group);return}
+  function clearStake(stake,immediate=false){
+    if(immediate||reduce){bj.remove(stake.group);return}
     clearingStakes.push({stake,started:performance.now(),from:stake.group.position.clone()})
   }
   const handPlaques=new Map()
@@ -1249,14 +1273,17 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       bj.remove(plaque.base);handPlaques.delete(id)
     }
   }
-  function paintTableCards(){
+  function paintTableCards(immediate=false){
     const keep=new Set()
     const ownIndex=seated?.startsWith('blackjack')?Number(seated.at(-1)):null
-    const layouts=sharedBJMode?(sharedBJ?.players??[]).filter(playerAtBlackjack).flatMap(p=>(p.hands??[p]).map((hand,i)=>({
+    const sharedCleared=sharedBJ?.phase==='settled'&&clearedSharedRound===sharedBJ.id
+    const soloCleared=!sharedBJMode&&clearedSoloResult!==null&&clearedSoloResult===lastSoloResult
+    const layouts=sharedBJMode&&!sharedCleared?(sharedBJ?.players??[]).filter(playerAtBlackjack).flatMap(p=>(p.hands??[p]).map((hand,i)=>({
       id:sharedBJ.id+':'+p.id+':'+i,cards:hand.cards,x:(Number(p.seat.at(-1))-1)*1.1,z:p.hands?.length>1?.30+i*.31:.398
     }))):[]
-    if(!sharedBJMode&&ownIndex!==null) layouts.push({id:'player',cards:blackjackView[0],x:(ownIndex-1)*1.1,z:.398})
-    layouts.push({id:sharedBJMode?'house:'+sharedBJ?.id:'house',cards:sharedBJMode?sharedBJ?.dealer??[]:ownIndex===null?[]:blackjackView[1],x:0,z:-.45})
+    if(!sharedBJMode&&ownIndex!==null) layouts.push({id:'player',cards:soloCleared?[]:blackjackView[0],x:(ownIndex-1)*1.1,z:.398})
+    layouts.push({id:sharedBJMode?'house:'+sharedBJ?.id:'house',
+      cards:sharedBJMode?(sharedCleared?[]:sharedBJ?.dealer??[]):ownIndex===null||soloCleared?[]:blackjackView[1],x:0,z:-.45})
     paintHandPlaques(layouts)
     const deal=[]
     for(const layout of layouts){
@@ -1287,12 +1314,13 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       tableCards.set(key,{number,mesh:card,face,pivot,started,x,z,angle:(index%3-1)*.055})
     })
     for(const [key,card] of tableCards) if(!keep.has(key)){
-      removeCard(key,card)
+      removeCard(key,card,immediate)
     }
   }
-  function paintBlackjackStakes(){
+  function paintBlackjackStakes(immediate=false){
     const active=new Set()
-    for(const player of (sharedBJ?.players??[]).filter(playerAtBlackjack)){
+    const cleared=sharedBJ?.phase==='settled'&&clearedSharedRound===sharedBJ.id
+    for(const player of (cleared?[]:sharedBJ?.players??[]).filter(playerAtBlackjack)){
       active.add(player.id)
       let stake=sharedStakes.get(player.id)
       if(!stake || stake.bet!==player.bet || stake.round!==sharedBJ.id){
@@ -1317,7 +1345,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       stake.halo.material.color.set(turn?'#fff095':'#78efbb')
     }
     for(const [id,stake] of sharedStakes) if(!active.has(id)){
-      clearStake(stake);sharedStakes.delete(id)
+      clearStake(stake,immediate);sharedStakes.delete(id)
     }
   }
   renderer.setAnimationLoop(()=>{
@@ -1463,7 +1491,8 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     for(const [machine,spin] of slotSpins){
       const t=reduce?reelMs:now-spin.started
       animatedReels[machine].forEach((band,index)=>{
-        band.rotation.x=-reelStep(t,index,spin.from[index],spin.to[index])*tau/symbols.length
+        const reelSize=machine===3?cloverSymbols.length:symbols.length
+        band.rotation.x=-reelStep(t,index,spin.from[index],spin.to[index],reelSize)*tau/reelSize
       })
 
       if(t>=reelMs) finishClassic(machine,spin,now)
@@ -1490,6 +1519,14 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       const age=now-cabinetCelebration.started, frame=Math.floor(age/32)
       if(age>=2550){cabinetCelebration=null;paintCabinet(reelMs)}
       else if(frame!==cabinetCelebration.frame){cabinetCelebration.frame=frame;paintCabinet(reelMs)}
+    }
+    if(sharedClearAt!==null&&now>=sharedClearAt&&clearedSharedRound!==sharedClearRound){
+      clearedSharedRound=sharedClearRound
+      paintTableCards(true);paintBlackjackStakes(true)
+    }
+    if(soloClearAt!==null&&now>=soloClearAt&&clearedSoloResult!==soloClearResult){
+      clearedSoloResult=soloClearResult
+      paintTableCards(true)
     }
     let reach=0, slide=0
     for(let i=clearingCards.length-1;i>=0;i--){
@@ -1824,8 +1861,9 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       cabinetCredit=value
       updateCabinetHeader()
     },
-    setCabinetBet(value,free){
-      cabinet.bet.material=cabinetInk([free?free+(free===1?' FREISPIEL':' FREISPIELE'):value+' CHIPS'],'#f5dba7',2.71)
+    setCabinetBet(value,free,bonus){
+      cabinetBonusState=bonus
+      cabinet.bet.material=cabinetInk([free?`${bonus?.remaining??free} FREI`:value+' CHIPS'],'#f5dba7',2.71)
       if(free!==cabinetFree){
         cabinetFree=free
         updateCabinetHeader()
@@ -1833,10 +1871,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     },
     spinSlots(result,chair=seated,age=0){
       const machine=Number(chair?.slice(-1)??1)
-      if(result.variant&&result.stops){
+      if(result.variant&&result.stops&&result.variant!=='clover'){
         animateCabinet(result,age)
       }else{
-        const to=result.reels.map(symbol=>symbols.indexOf(symbol))
+        const reelSet=machine===3?cloverSymbols:symbols
+        const to=result.reels.map(symbol=>reelSet.indexOf(symbol))
         clearClassicWin(machine)
         slotSpins.set(machine,{from:slotStops[machine],to,started:performance.now()-age,result})
         slotStops[machine]=to
@@ -1848,6 +1887,12 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       }
       sharedBJMode=enabled
       sharedBJ=table
+      const settled=table?.phase==='settled'?table.id:null
+      if(settled!==sharedClearRound){
+        sharedClearRound=settled
+        sharedClearAt=settled===null?null:performance.now()+2000
+        clearedSharedRound=null
+      }
       if(enabled){
         const own=table?.players.find(person=>person.seat===seated)
         const canDeal=!table||table.phase==='betting'&&table.endsAt>serverTime||table.phase==='settled'
@@ -1861,6 +1906,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       const detail=last?.game==='blackjack'?last:null
       const resultId=detail?.at??null
       const newDeal=!liveHand&&(Boolean(hand)||resultId!==null&&resultId!==lastSoloResult)
+      if(hand){
+        soloClearResult=null;soloClearAt=null;clearedSoloResult=null
+      }else if(resultId!==null&&resultId!==soloClearResult){
+        soloClearResult=resultId;soloClearAt=performance.now()+2000;clearedSoloResult=null
+      }
       if(newDeal) for(const [key,card] of tableCards) removeCard(key,card)
       liveHand=Boolean(hand)
       lastSoloResult=resultId
@@ -1916,7 +1966,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         if(p.slotResult && p.slotResult.at!==peer.slotAt){
           const machine=Number(p.seat?.slice(-1)??1)
           if(p.slotResult.variant&&p.slotResult.stops){
-            if(seated!=='slots-2') animateCabinet(p.slotResult,p.slotResult.age)
+            if(p.slotResult.variant==='clover'){
+              const to=p.slotResult.reels.map(v=>cloverSymbols.indexOf(v))
+              slotSpins.set(machine,{from:slotStops[machine],to,started:performance.now()-p.slotResult.age,result:p.slotResult})
+              slotStops[machine]=to
+            }else if(seated!=='slots-2') animateCabinet(p.slotResult,p.slotResult.age)
           }else{
             const to=p.slotResult.reels.map(v=>symbols.indexOf(v))
             slotSpins.set(machine,{from:slotStops[machine],to,started:performance.now()-p.slotResult.age,result:p.slotResult})

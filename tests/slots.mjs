@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {symbols,cabinetGames,cabinetGrid,cabinetWins,classicMultiplier,vaultAward,cabinetDisplaySymbol} from '../public/effects.mjs'
+import {symbols,cabinetGames,cabinetGrid,cabinetWins,classicMultiplier,vaultAward,cabinetDisplaySymbol,expandCabinetSymbol} from '../public/effects.mjs'
 import {newState,gameAction,collectSlot} from '../src/games.mjs'
 let total=0,hits=0
 for(const a of symbols)for(const b of symbols)for(const c of symbols){
@@ -10,8 +10,13 @@ assert.equal(total,205);assert.equal(hits,66)
 assert.equal(classicMultiplier(['7','◇','7']),0)
 assert.equal(classicMultiplier(['7','7','◇']),2)
 assert.equal(classicMultiplier(['7','7','7']),25)
-const scatters=n=>[[],Array.from({length:5},(_,i)=>i<n?'✧':'☾'),[]]
-for(let n=0;n<=5;n++)assert.equal(vaultAward(scatters(n)),n>=3?5:0)
+const scatters=n=>[Array.from({length:5},(_,i)=>i<n?'✧':'☾'),
+  Array.from({length:5},()=> '☾'),Array.from({length:5},()=> '☾')]
+for(let n=0;n<=5;n++)assert.equal(vaultAward(scatters(n)),n>=3?10:0)
+assert.equal(vaultAward([['✧','✧','✧','☾','☾'],Array(5).fill('☾'),Array(5).fill('☾')]),10)
+const expansion=expandCabinetSymbol([['☾','✷','☾'],['△','✷','✦'],['✦','◈','☾']],'✷')
+assert.deepEqual(expansion.expanded,[1])
+assert.deepEqual(expansion.grid,[['☾','✷','☾'],['△','✷','✦'],['✦','✷','☾']])
 assert.equal(cabinetDisplaySymbol('citadel',0,0,1,[[],['historic-grid'],[]]),'historic-grid')
 for(const variant of Object.keys(cabinetGames)){
   const s=newState();let starting=s.chips

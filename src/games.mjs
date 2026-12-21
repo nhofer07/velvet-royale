@@ -1,6 +1,6 @@
-import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,classicMultiplier,vaultAward,wheelMs,reelMs} from '../public/effects.mjs'
+import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,classicMultiplier,vaultAward,expandCabinetSymbol,wheelMs,reelMs} from '../public/effects.mjs'
 
-export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null, nutrition:nutritionAt({})})
+export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, pendingSlot:null, freeVault:null, cloverFeature:null, last:null, nutrition:nutritionAt({})})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
 export { roundMs }
 export const roundNumber = () => Math.floor(Date.now()/roundMs)
@@ -156,7 +156,7 @@ export function gameAction(s, data, room) {
     return serveDrink(s,Object.hasOwn(drinks,choice)?drinks[choice]:null,choice)
   }
   if(action==='reset') {
-    if(s.chips>=10 || s.hand || s.pending || s.blackjackRoom || s.pendingSlot || s.freeVault?.remaining) return 'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.'
+    if(s.chips>=10 || s.hand || s.pending || s.blackjackRoom || s.pendingSlot || s.freeVault?.remaining || s.cloverFeature?.remaining) return 'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.'
     s.chips=1000
     s.resets++
     s.last=null
@@ -198,18 +198,65 @@ export function gameAction(s, data, room) {
   if(action==='slots'&&data.variant!==undefined){
     const variant=data.variant
     if(!Object.hasOwn(cabinetGames,variant)) return 'Dieses Spiel gibt es am Automaten nicht.'
-    const free=variant==='vault'&&s.freeVault?.remaining>0
-    const stake=free?s.freeVault.bet:bet
+    const bonus=variant==='vault'?s.freeVault:variant==='clover'?s.cloverFeature:null
+    const free=Boolean(bonus?.remaining>0)
+    const stake=free?bonus.bet:bet
     if(!denominations.includes(stake)||!free&&stake>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
-    if(free) s.freeVault.remaining--
-    else s.chips-=stake
+    if(!free) s.chips-=stake
     const stops=Array.from({length:5},()=>random(cabinetGames[variant].symbols.length))
-    const grid=cabinetGrid(variant,stops)
+    let grid=cabinetGrid(variant,stops)
+    const clovers=variant==='clover'?grid.flat().filter(symbol=>symbol==='☘').length:0
+    const awarded=variant==='vault'?vaultAward(grid):0
+    let freeSymbol,expanded=[]
+    if(free&&variant==='vault'){
+      const options=[...new Set(cabinetGames.vault.symbols.filter(symbol=>symbol!=='✧'))]
+      freeSymbol=bonus.symbol??options[random(options.length)]
+      bonus.symbol=freeSymbol
+      const expandedGrid=expandCabinetSymbol(grid,freeSymbol)
+      grid=expandedGrid.grid
+      expanded=expandedGrid.expanded
+    }
     const wins=cabinetWins(variant,grid)
     const multiplier=wins.reduce((total,win)=>total+win.multiplier,0)
-    const awarded=variant==='vault'?vaultAward(grid):0
-    if(awarded) s.freeVault={bet:stake,remaining:Math.min(12,(s.freeVault?.remaining??0)+awarded)}
-    finishSlots(s,free?0:stake,Math.round(stake*multiplier*2)/2,{variant,stops,grid,reels:grid[1],wins,awarded,free})
+    const linePayout=Math.round(stake*multiplier*2)/2
+    if(variant==='vault'){
+      let freeTotal=null
+      if(free){
+        bonus.remaining--
+        bonus.won=(bonus.won??0)+linePayout
+        if(awarded) bonus.remaining=Math.min(12,bonus.remaining+awarded)
+        if(bonus.remaining===0){
+          freeTotal=bonus.won
+          s.freeVault=null
+        }else s.freeVault=bonus
+      }else if(awarded){
+        const options=[...new Set(cabinetGames.vault.symbols.filter(symbol=>symbol!=='✧'))]
+        s.freeVault={bet:stake,remaining:awarded,symbol:options[random(options.length)],won:0}
+      }
+      finishSlots(s,free?0:stake,linePayout,{variant,stops,grid,reels:grid[1],wins,awarded,free,freeSymbol,
+        expanded,freeSpinsRemaining:s.freeVault?.remaining??0,freeTotal})
+    }else if(variant==='clover'){
+      if(free){
+        const feature=bonus
+        const featurePayout=Array.from({length:clovers},()=>stake*(4+random(5))/10).reduce((total,value)=>total+value,0)
+        feature.collected+=clovers
+        feature.payout+=featurePayout
+        feature.linesWon=(feature.linesWon??0)+linePayout
+        feature.spinsPlayed++
+        feature.remaining=Math.min(12,feature.remaining-1+Math.min(clovers,3))
+        const featureComplete=feature.remaining===0||feature.spinsPlayed>=20
+        const featureTotal=feature.payout+feature.linesWon
+        if(featureComplete) s.cloverFeature=null
+        else s.cloverFeature=feature
+        finishSlots(s,0,linePayout+(featureComplete?feature.payout:0),{variant,stops,grid,reels:grid[1],wins,free:true,
+          featureHits:feature.collected,featureRemaining:s.cloverFeature?.remaining??0,
+          featureTotal,featureComplete})
+      }else{
+        const featureStarted=clovers>=4
+        if(featureStarted) s.cloverFeature={bet:stake,remaining:5,collected:0,payout:0,spinsPlayed:0}
+        finishSlots(s,stake,linePayout,{variant,stops,grid,reels:grid[1],wins,featureStarted,clovers})
+      }
+    }else finishSlots(s,stake,linePayout,{variant,stops,grid,reels:grid[1],wins,free:false})
     return
   }
   if(!(action==='blackjack'?blackjackDenominations:denominations).includes(bet) || bet>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'

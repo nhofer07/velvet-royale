@@ -4,6 +4,8 @@ Begehbares First-Person-Casino mit virtuellen Chips. Spiele gemeinsam Blackjack 
 
 [Aktuelle Spielversion öffnen](https://velvet-royale-casino.amber-cat-8288.chatgpt.site/)
 
+Der Sternengruft-Automat bietet zehn Freispiele mit einem expandierenden Symbol. Ein eigener Kleeblatt-Automat hat ein separates Bonusspiel. Die Mechaniken orientieren sich lose an den veröffentlichten Regeln zu [Book of Ra Deluxe](https://bestslots.uk.com/slots/book-of-ra-deluxe/) und [Clover Cash Reel Attraction](https://www.winwin.at/spielen/spielbibliothek/clover-cash-reel-attraction), sind hier aber eigenständig umgesetzt.
+
 ## Lokal starten
 
 Du brauchst Node.js ab Version 22.13.

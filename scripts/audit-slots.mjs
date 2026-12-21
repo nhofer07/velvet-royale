@@ -19,9 +19,9 @@ for(const variant of variants){
     paidHits+=Number(payout>0)
     paidNetWins+=Number(payout>bet)
     paidBreakEven+=Number(payout===bet)
-    freeTriggered+=Number((s.last.awarded??0)>0)
+    freeTriggered+=Number(Boolean((s.last.awarded??0)>0||s.last.featureStarted))
     assert.equal(collectSlot(s,Infinity),true)
-    while(variant==='vault'&&s.freeVault?.remaining>0){
+    while((variant==='vault'&&s.freeVault?.remaining>0)||(variant==='clover'&&s.cloverFeature?.remaining>0)){
       assert.equal(gameAction(s,{action:'slots',bet,variant}),undefined)
       assert.equal(s.last.free,true)
       freeSpins++
