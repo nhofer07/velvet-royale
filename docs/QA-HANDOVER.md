@@ -40,3 +40,37 @@ Abnahmekriterien: eine bekleidete erwachsene Figur in Originalbeleuchtung, Gesam
 - Slots: öffentlich dokumentierte Vergleichswerte für RTP, Treffer, Nettogewinn, Freispiele getrennt zusammentragen, reale Vergleichsautomaten nicht kopieren. Große Simulation der tatsächlichen Spiel-Engine mit Konfidenzintervallen, Auszahlungsvarianz und Definitionen. Roulette Gleichverteilung aller 37 Felder prüfen. Blackjack Schuh, Ziehen ohne Ersatz, Split/Double/Auszahlungen; Zwei-Spieler- und Reconnect-Idempotenzregressionen gezielt erweitern. Noch keine neuen Spielregeln geändert.
 - Vollständige Browserdurchläufe inklusive Slots/Roulette/Blackjack, Bar/Buffet/Revue, Gruppen, Speichern/Laden, Vollbild, Tischsicht, Chips, Ton und Performance fehlen.
 - Netzwerk: lokale Git-Abfrage zu `github.com` und Site-Source-Workflow zu `git.chatgpt-team.site` scheiterten an DNS. In einer Umgebung mit Netzwerkzugriff zuerst `git fetch origin main` und auf den aktuellen Remote-Stand abgleichen (kein Force-Push). Nur geprüften Commit pushen. Vor Veröffentlichung aktuelle Site-Quelle mit kurzlebiger Sites-Berechtigung abrufen; Projekt-ID aus `.openai/hosting.json` beibehalten, öffentliche Zielgruppe unverändert. Build, save/deploy, Status prüfen und vorhandene URL erneut im Browser sichten. Nicht den älteren Checkout deployen.
+
+## Zusatzwunsch 21.12. – keine Flüssigkeitsanzeige
+
+Commit `ae42eea82452d4b6d63779260ae532e5df0d2f86` entfernt die Flüssigkeitsanzeige aus der gesamten UI; an der Bar wird ausschließlich der Alkoholbalken angezeigt, am Buffet bleiben Sättigung und Alkohol. Durst-Toast entfernt, Hunger-Toast und interne Flüssigkeits-/Getränkelogik bleiben für bestehende Spielstände unverändert. `node --check public/app.mjs` und gezielte Prüfung der HTML-/JS-Referenzen erfolgreich. Vollständiger Build/Regression siehe folgende Etappe. Browserprüfung des neuen Stands weiterhin EPERM/DNS-blockiert.
+
+## Etappe 3a – statistische Ausgangsmessung und exakte Roulette-Abbildung
+
+Während die visuelle Figurenabnahme technisch blockiert war, wurde ein unabhängiger, reproduzierbarer Statistik-Audit umgesetzt. `node scripts/audit-slots.mjs 200000` läuft auf der echten Serverlogik, inklusive Freispielketten und einmaliger Einlösung ohne App-Datenbank. 2 Mio. bezahlte Runden insgesamt; je Automat 200.000. Die Zahlen dieses Laufs sind in `docs/slot-audit-baseline.json` festgehalten. Der Zufallsstrom ist kryptografisch, ein Wiederholungslauf wird ähnliche, nicht identische Stichprobenwerte liefern.
+
+| Spiel | Auszahlung > 0 (bezahlt) | Netto + (bezahlt) | Bonusstart | RTP inkl. Freispiele | Std.-Abw. in Einsätzen |
+|---|---:|---:|---:|---:|---:|
+| classic | 44.25% | 44.25% | 0.00% | 125.16% | 2.76 |
+| vault | 10.88% | 10.88% | 8.09% | 66.05% | 2.75 |
+| reef | 4.38% | 4.38% | 0.00% | 10.32% | 0.51 |
+| polar | 15.31% | 15.31% | 0.00% | 91.20% | 3.38 |
+| orchard | 9.58% | 9.58% | 0.00% | 44.14% | 2.06 |
+| midnight | 21.64% | 21.64% | 0.00% | 83.89% | 2.16 |
+| citadel | 71.72% | 57.70% | 0.00% | 558.53% | 8.77 |
+| neon | 23.69% | 23.69% | 0.00% | 113.10% | 3.32 |
+| solar | 17.93% | 17.93% | 0.00% | 56.86% | 1.56 |
+| forge | 4.39% | 4.39% | 0.00% | 25.61% | 1.35 |
+
+Befund: Jadezitadelle 558,53% und klassischer Automat 125,16% RTP, Nebelriff dagegen nur 10,32%. Das sind erhebliche Balancing-Folgen, keine kleinen Messabweichungen. Der klassische Automat hat rechnerisch genau 125% RTP; noch keine Auszahlungsregeln geändert. Der Vault-Bonus startet ca. 8,09% der bezahlten Runden (inklusive Retrigger 46.205 Freispiele). Auszahlungen gleich Einsatz werden nicht zu Nettogewinnen gezählt. Der auditierte Zyklus zieht den ursprünglichen Einsatz einmal ab und rechnet alle Freispiele hinzu; Standardabweichung und 95%-Intervall beziehen sich auf diese unabhängigen Zyklen. Trefferquoten beziehen sich getrennt auf den bezahlten Dreh, nicht auf den gesamten Zyklus.
+
+Vergleichswerte (nur Design-Referenz, keine realen Einsätze): NetEnt Starburst r4 mit 95,05% theoretischem RTP und 22,4% Gesamt-Trefferquote; PG Soft Eureka Legends 96,77% theoretisches RTP, Bonus-Hit-Rate 0,53%. Spadegaming Caishen beschreibt 96,81% RTP, mittlere Volatilität und ein Bonus-Spiel ungefähr alle 275 Runden. Das sind unterschiedliche Mechaniken, nicht identische Definitionen von Nettogewinn, daher keine fremden Designs kopieren. UK Gambling Commission erläutert statistisches RTP und Volatilität; Zielwerte für Velvet Royale vorläufig 94–97% RTP je getrenntem Spiel, etwa 15–25% Treffer bei normalem Linien-Spiel (bei Cluster/High-Volatility bewusst anders), Freispiele bei Bonusslot z. B. 0,5–1,0% bezahlte Auslöser. Nettogewinnquote separat messen statt mit Trefferquote gleichzusetzen. Zielwerte sind eigene Designentscheidung für ein Unterhaltungsspiel, nicht gesetzliche Anforderungen. Für den nächsten Balancing-Commit Strip/Paytable und UI-Regeln konsistent gestalten, mathematische Enumeration und große Simulation vergleichen; bei Freispiele zusätzlich Rekursion und Cap im Modell beachten. Kein dynamisches Ausgleichen nach Spieler-Verlusten.
+
+Quellen:
+- https://www.gamblingcommission.gov.uk/public-and-players/guide/return-to-player-how-much-gaming-machines-payout
+- https://www.gamblingcommission.gov.uk/authorities/codes-of-practice/guide/page/how-to-calculate-return-to-player-rtp
+- https://cdn-sp.kertn.net/assets/cms/App_Data/20e8c524-e223-48de-9382-7401c87cd065/PDFs/GameRules/Netent/GamerulesEN/StarburstTM_starburst_not_mobile_Game_Sheet_mrtp_default_en.pdf#page=10
+- https://www.pgsoft.com/uploads/Games/Pdf/Eureka_Legends_Gameinformation_EN.pdf#page=4
+- https://clientzone.betconstruct.com/media/download/y7prpp/Caishen_Product_Sheet_EN.pdf
+
+Roulette: Die bisherige HMAC-Auswertung `uint32 % 37` bevorzugt einige Fächer rechnerisch minimal. Neue Ablehnung des unvollständigen Restintervalls, nächste 32-Bit-Wörter desselben Digests, ansonsten domain-separierter HMAC-Fallback; identischer Spielausgang bei zuvor gültigem ersten Wort. Tests prüfen jedes Fach an beiden Intervallenden, verworfene Wörter und 37.000 deterministisch ausgewertete HMAC-Runden (Chi² 32,66, Erwartung 1000 je Fach). Alle vorhandenen europäischen Wettfelder liefern bei Summe über 37 Fächer 36 Einsätze zurück. Blackjack: 4.000 vollständige zufällige 52er-Schuhe, keine doppelten Karten, alle Karten möglich; natürliche Blackjack-Auszahlung, Push, Split-21 und Bust-Cases geprüft; bestehende gemeinsame Runden-/Split-/Double-Tests weiterhin aktiv. Zusätzliche Reconnect- und parallele Idempotenztests sowie Browserabläufe offen. Neue Tests in `npm test` integriert.

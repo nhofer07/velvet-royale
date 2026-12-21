@@ -1,0 +1,192 @@
+[
+  {
+    "variant": "classic",
+    "paidRounds": 200000,
+    "paidHit": 0.442485,
+    "paidNetWin": 0.442485,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpins": 0,
+    "freeHit": null,
+    "cycleNetWin": 0.442485,
+    "cycleBreakEven": 0,
+    "rtp": 1.25157,
+    "rtpCI95": [
+      1.2394546069693162,
+      1.263685393030684
+    ],
+    "sd": 2.7643716725241054,
+    "max": 30
+  },
+  {
+    "variant": "vault",
+    "paidRounds": 200000,
+    "paidHit": 0.108795,
+    "paidNetWin": 0.108795,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0.08088,
+    "freeSpins": 46205,
+    "freeHit": 0.10769397251379721,
+    "cycleNetWin": 0.126545,
+    "cycleBreakEven": 0,
+    "rtp": 0.66051,
+    "rtpCI95": [
+      0.648439188813472,
+      0.6725808111865281
+    ],
+    "sd": 2.754199424147122,
+    "max": 75
+  },
+  {
+    "variant": "reef",
+    "paidRounds": 200000,
+    "paidHit": 0.04379,
+    "paidNetWin": 0.04379,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpins": 0,
+    "freeHit": null,
+    "cycleNetWin": 0.04379,
+    "cycleBreakEven": 0,
+    "rtp": 0.1032,
+    "rtpCI95": [
+      0.10094987613110586,
+      0.10545012386889414
+    ],
+    "sd": 0.5134112172083795,
+    "max": 8
+  },
+  {
+    "variant": "polar",
+    "paidRounds": 200000,
+    "paidHit": 0.15311,
+    "paidNetWin": 0.15311,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpins": 0,
+    "freeHit": null,
+    "cycleNetWin": 0.15311,
+    "cycleBreakEven": 0,
+    "rtp": 0.912,
+    "rtpCI95": [
+      0.8972055485607959,
+      0.9267944514392041
+    ],
+    "sd": 3.375652970191823,
+    "max": 58
+  },
+  {
+    "variant": "orchard",
+    "paidRounds": 200000,
+    "paidHit": 0.095845,
+    "paidNetWin": 0.095845,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpins": 0,
+    "freeHit": null,
+    "cycleNetWin": 0.095845,
+    "cycleBreakEven": 0,
+    "rtp": 0.44136,
+    "rtpCI95": [
+      0.43233230876056733,
+      0.4503876912394326
+    ],
+    "sd": 2.059850131760276,
+    "max": 54
+  },
+  {
+    "variant": "midnight",
+    "paidRounds": 200000,
+    "paidHit": 0.21643,
+    "paidNetWin": 0.21643,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpins": 0,
+    "freeHit": null,
+    "cycleNetWin": 0.21643,
+    "cycleBreakEven": 0,
+    "rtp": 0.838865,
+    "rtpCI95": [
+      0.8293971207974616,
+      0.8483328792025383
+    ],
+    "sd": 2.1602879081257274,
+    "max": 48
+  },
+  {
+    "variant": "citadel",
+    "paidRounds": 200000,
+    "paidHit": 0.71724,
+    "paidNetWin": 0.57701,
+    "paidBreakEven": 0.14023,
+    "bonusTrigger": 0,
+    "freeSpins": 0,
+    "freeHit": null,
+    "cycleNetWin": 0.57701,
+    "cycleBreakEven": 0.14023,
+    "rtp": 5.585285,
+    "rtpCI95": [
+      5.546866987385463,
+      5.623703012614537
+    ],
+    "sd": 8.765845690464118,
+    "max": 329
+  },
+  {
+    "variant": "neon",
+    "paidRounds": 200000,
+    "paidHit": 0.236875,
+    "paidNetWin": 0.236875,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpins": 0,
+    "freeHit": null,
+    "cycleNetWin": 0.236875,
+    "cycleBreakEven": 0,
+    "rtp": 1.13097,
+    "rtpCI95": [
+      1.116407231613436,
+      1.1455327683865641
+    ],
+    "sd": 3.322789801320619,
+    "max": 78
+  },
+  {
+    "variant": "solar",
+    "paidRounds": 200000,
+    "paidHit": 0.17934,
+    "paidNetWin": 0.17934,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpins": 0,
+    "freeHit": null,
+    "cycleNetWin": 0.17934,
+    "cycleBreakEven": 0,
+    "rtp": 0.56857,
+    "rtpCI95": [
+      0.5617387036269672,
+      0.5754012963730328
+    ],
+    "sd": 1.558698271892772,
+    "max": 33
+  },
+  {
+    "variant": "forge",
+    "paidRounds": 200000,
+    "paidHit": 0.04389,
+    "paidNetWin": 0.04389,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpins": 0,
+    "freeHit": null,
+    "cycleNetWin": 0.04389,
+    "cycleBreakEven": 0,
+    "rtp": 0.25615,
+    "rtpCI95": [
+      0.25024027290564177,
+      0.2620597270943582
+    ],
+    "sd": 1.3484236236180913,
+    "max": 24
+  }
+]

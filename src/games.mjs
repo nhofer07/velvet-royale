@@ -12,11 +12,27 @@ const random = max => {
 }
 export const token = (length = 32) => Array.from(crypto.getRandomValues(new Uint8Array(length)), b => b.toString(16).padStart(2,'0')).join('')
 export const invite = () => Array.from({length:6}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[random(32)]).join('')
+// Reject the incomplete final interval rather than favoring low numbers.
+// A digest's words are consumed in order, preserving the prior result for
+// every round whose first word was already inside the unbiased interval.
+export function rouletteNumberFromDigest(bytes){
+  const view=new DataView(bytes)
+  const limit=2**32-(2**32%37)
+  for(let offset=0;offset+4<=view.byteLength;offset+=4){
+    const word=view.getUint32(offset)
+    if(word<limit) return word%37
+  }
+  return null
+}
 export const wheel = async (secret, round) => {
   const enc = new TextEncoder()
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign'])
-  const bytes = await crypto.subtle.sign('HMAC', key, enc.encode(String(round)))
-  return new DataView(bytes).getUint32(0) % 37
+  for(let retry=0;;retry++){
+    const message=retry===0?String(round):`roulette-retry:${round}:${retry}`
+    const bytes=await crypto.subtle.sign('HMAC',key,enc.encode(message))
+    const number=rouletteNumberFromDigest(bytes)
+    if(number!==null) return number
+  }
 }
 const slots = ['◇','7','♛','♠','★','●']
 export const shuffledDeck = () => {
