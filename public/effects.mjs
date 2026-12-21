@@ -145,7 +145,7 @@ export const cloverSymbols=['☘','✦','◈','♥','7','✿','◇','✦','◈',
 export const cloverValueMultipliers=[.2,.5,1,1.5,3.5]
 export const cloverJackpotOdds={scale:1_000_000,major:1,minor:50,mini:1000,red:200}
 export const cloverJackpotChips={grand:500000,major:50000,minor:25000,mini:5000}
-export const cloverPrizeColors={cash:'#66e58b',mini:'#c4ff63',minor:'#58a7ff',major:'#bd8bff',red:'#ff596b'}
+export const cloverPrizeColors={cash:'#66e58b',mini:'#ffcf69',minor:'#58a7ff',major:'#bd8bff',red:'#ff596b'}
 export const defaultCabinetGame='vault'
 export const cabinetSelection=['vault','fairy','reef','citadel','midnight','neon']
 export const bookPaylines=[
@@ -413,7 +413,7 @@ export function cloverPrizeAverage(stake){
 }
 export function cloverFeaturePayout(values,fullBoard=false,grandAwarded=false){
   const total=Object.values(values).reduce((sum,value)=>sum+value,0)
-  return Math.round(total*(fullBoard?2:1)+(grandAwarded?cloverJackpotChips.grand:0))
+  return Math.round((total+(grandAwarded?cloverJackpotChips.grand:0))*(fullBoard?2:1))
 }
 export function lockCloverGrid(grid,existingValues,prizes,existingKinds={}){
   const values={...existingValues},kinds={...existingKinds},newLocks=[]

@@ -219,7 +219,7 @@ grandState.cloverFeature={bet:25,values:Object.fromEntries(Array.from({length:15
 assert.equal(gameAction(grandState,{action:'slots',bet:100,variant:'clover'}),undefined)
 assert.equal(grandState.last.grandWon,true)
 assert.equal(grandState.last.fullBoard,true)
-assert.equal(grandState.last.featureTotal,cloverJackpotChips.grand+30)
+assert.equal(grandState.last.featureTotal,2*(cloverJackpotChips.grand+15))
 assert.equal(collectSlot(grandState,Infinity),true)
 assert.equal(grandState.chips,grandStarting+grandState.last.featureTotal)
 const guardedLock=newState();guardedLock.chips=0

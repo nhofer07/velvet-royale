@@ -1,7 +1,7 @@
 // Enumerate every equiprobable reel-stop tuple from the production paytables.
 // The vault free-spin chain is enumerated as a finite Markov process. Clover
 // Lock & Win is sampled deterministically because its held-cell state is large.
-import {symbols,cabinetGames,cabinetGrid,cabinetWins,cabinetWinPayout,classicMultiplier,vaultAward,expandCabinetSymbol,cloverPrizeAverage} from '../public/effects.mjs'
+import {symbols,cabinetGames,cabinetGrid,cabinetWins,cabinetWinPayout,classicMultiplier,vaultAward,expandCabinetSymbol,cloverPrizeAverage,cloverJackpotOdds,cloverJackpotChips} from '../public/effects.mjs'
 function expectedFreeSpins(p){
   let values=Array(13).fill(0)
   for(let i=0;i<1000;i++){
@@ -30,6 +30,9 @@ function cloverFeatureEstimate(spec,triggerRate,samples=200000){
   let state=0x5eed1234
   const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/0x100000000}
   const meanPrize=cloverPrizeAverage(25)/25
+  const {scale,mini,minor,major,red}=cloverJackpotOdds
+  const pRed=red/scale
+  const jackpotHits={mini:0,minor:0,major:0,grand:0}
   let payout=0,squares=0,spins=0
   for(let sample=0;sample<samples;sample++){
     let grid,cloverCount
@@ -50,11 +53,21 @@ function cloverFeatureEstimate(spec,triggerRate,samples=200000){
       respins=added?spec.lockRespins:respins-1
       played++
     }
-    const featurePayout=locked.size*meanPrize*(locked.size===15?2:1)
+    const count=locked.size
+    for(const [kind,weight] of Object.entries({mini,minor,major})){
+      jackpotHits[kind]+=-Math.expm1(count*Math.log1p(-weight/scale))
+    }
+    let grandChance=0,combinationCount=1
+    for(let reds=1;reds<=count;reds++){
+      combinationCount*=(count-reds+1)/reds
+      if(reds>=3) grandChance+=combinationCount*pRed**reds*(1-pRed)**(count-reds)
+    }
+    jackpotHits.grand+=grandChance
+    const featurePayout=(count*meanPrize+grandChance*cloverJackpotChips.grand/25)*(count===15?2:1)
     payout+=featurePayout;squares+=featurePayout*featurePayout;spins+=played
   }
   const mean=payout/samples
-  return {triggerRate,mean,meanSpins:spins/samples,se:Math.sqrt((squares/samples-mean**2)/samples)}
+  return {triggerRate,mean,meanSpins:spins/samples,jackpotChancePerBonus:Object.fromEntries(Object.entries(jackpotHits).map(([kind,hits])=>[kind,hits/samples])),se:Math.sqrt((squares/samples-mean**2)/samples)}
 }
 const result={classic:enumerate(symbols.length,3,stops=>({pay:classicMultiplier(stops.map(i=>symbols[i])),award:0}))}
 for(const [id,spec] of Object.entries(cabinetGames)){

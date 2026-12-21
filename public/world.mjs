@@ -314,7 +314,6 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const cloverMachine=i===-2
     const reelSet=symbols,reelArt=symbolArt,reelCount=3
     const s=group(slotStage,i*1.72,.18,-.34+Math.abs(i)*.27)
-    s.rotation.y=i*-.10
     box(s,1.36,.1,.76,0,.052,0,brass)
     box(s,1.19,.79,.64,0,.48,-.02,black)
     box(s,1.19,1.03,.69,0,1.38,-.045,rail)
@@ -573,7 +572,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       c.fillText(`MINI ${chipFormat.format(cloverJackpotChips.mini)} · MINOR ${chipFormat.format(cloverJackpotChips.minor)} Chips`,rightX,398,rightW)
       c.fillText(`MAJOR ${chipFormat.format(cloverJackpotChips.major)} · GRAND ${chipFormat.format(cloverJackpotChips.grand)} Chips`,rightX,416,rightW)
       c.font='500 11px system-ui, sans-serif'
-      c.fillText('Rot 1:5k · Quoten sind eigene Modellwerte',rightX,432)
+      c.fillText('Drei rote Kleeblätter lösen den Grand aus.',rightX,432)
     }
     c.textAlign='center'
   }
@@ -612,8 +611,26 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       metal.addColorStop(.66,ink);metal.addColorStop(1,'#655370')
       c.textBaseline='middle';c.textAlign='center';c.font='bold 105px Georgia'
       c.shadowColor=ink+'7a';c.shadowBlur=15
-      c.fillStyle=metal;c.fillText(symbol,72,76)
-      c.shadowBlur=0;c.lineWidth=1.5;c.strokeStyle='#fff7e2bb';c.strokeText(symbol,72,76)
+      c.fillStyle=metal
+      if(symbol==='☘'){
+        c.beginPath()
+        c.moveTo(70,87)
+        c.bezierCurveTo(49,106,17,92,24,64)
+        c.bezierCurveTo(29,48,46,48,57,56)
+        c.bezierCurveTo(43,32,55,17,71,18)
+        c.bezierCurveTo(91,16,101,36,86,56)
+        c.bezierCurveTo(103,46,121,53,122,71)
+        c.bezierCurveTo(123,94,96,103,79,88)
+        c.quadraticCurveTo(78,108,67,121)
+        c.lineTo(59,116)
+        c.quadraticCurveTo(69,104,70,87)
+        c.closePath()
+        c.fill()
+        c.shadowBlur=0;c.strokeStyle='#fff7e2bb';c.lineWidth=1.5;c.stroke()
+      }else{
+        c.fillText(symbol,72,76)
+        c.shadowBlur=0;c.lineWidth=1.5;c.strokeStyle='#fff7e2bb';c.strokeText(symbol,72,76)
+      }
       cabinetGlyphs.set(key,icon)
     }
     return cabinetGlyphs.get(key)
@@ -694,6 +711,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
           idle?result?.cloverValues?.[index]:result?.cloverLockedBefore?.[index]:undefined
         const cloverKind=id==='clover'&&cell>=0&&cell<3?
           idle?result?.cloverKinds?.[index]:result?.cloverKindsBefore?.[index]:undefined
+        const prizeInk=cloverKind?cloverPrizeColors[cloverKind]:null
         const mid=pad+(cell+.5)*row+(cloverValue!=null?0:shift)
         const symbol=heldWild?spec.wild:cloverValue!=null?'☘':cabinetDisplaySymbol(id,lane,stop,cell,idle?result?.grid:null)
         const bright=(winning.has(index)||cloverValue!=null||(id==='fairy'&&(heldWild||idle&&result?.expanded?.includes(lane))))&&cell>=0&&cell<3
@@ -704,16 +722,20 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         const bonus=id==='clover'||id==='fairy'||id==='vault'
         const scatter=bonus&&symbol===spec.scatter
         if(scatter){
-          c.fillStyle='#271946';c.strokeStyle='#ffde88';c.lineWidth=2.5
+          c.fillStyle=prizeInk?prizeInk+'35':'#271946';c.strokeStyle=prizeInk??'#ffde88';c.lineWidth=2.5
           c.beginPath();c.roundRect(center-col*.37,mid-row*.4,col*.74,row*.79,13);c.fill();c.stroke()
         }
-        const icon=drawCabinetSymbol(symbol,cloverKind?cloverPrizeColors[cloverKind]:spec.symbolColors?.[symbol]??(bright?'#ffe89a':spec.tone))
+        const icon=drawCabinetSymbol(symbol,prizeInk??spec.symbolColors?.[symbol]??(bright?'#ffe89a':spec.tone))
         c.drawImage(icon,center-row*.414,mid-row*.414,row*.828,row*.828)
         if(scatter&&cloverValue==null){
           c.fillStyle='#ffeca9';c.textAlign='center';c.textBaseline='middle';c.font='800 15px system-ui'
           c.fillText(id==='clover'?'LOCK & WIN':'FREISPIELE',center,mid+row*.29,col*.64)
         }
         if(cloverValue!=null){
+          if(prizeInk&&cloverKind!=='cash'){
+            c.fillStyle=prizeInk;c.textAlign='center';c.textBaseline='middle';c.font='800 16px system-ui'
+            c.fillText(cloverKind==='red'?'GRAND':cloverKind.toUpperCase(),center,mid-row*.27,col*.68)
+          }
           const labelY=mid+row*.17
           c.fillStyle='#10241a';c.beginPath();c.roundRect(center-col*.38,labelY,col*.76,25,8);c.fill()
           c.fillStyle='#fff4bf';c.textAlign='center';c.textBaseline='middle'
