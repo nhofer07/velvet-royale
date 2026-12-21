@@ -13,7 +13,21 @@ const models=JSON.parse(await readFile(new URL('../public/humans.json',import.me
 const headData=JSON.parse(await readFile(new URL('../public/heads.json',import.meta.url),'utf8'))
 for(const body of Object.values(headData)) body.textures=body.images.map(()=>new T.Texture())
 const portraitData=JSON.parse(await readFile(new URL('../public/portraits.json',import.meta.url),'utf8'))
-for(const portrait of Object.values(portraitData)) portrait.map=new T.Texture()
+for(const [name,portrait] of Object.entries(portraitData)){
+  portrait.map=new T.Texture()
+  const packed=Buffer.from(portrait.position,'base64')
+  const vertices=new Int16Array(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength))
+  const b=Buffer.from(portrait.indices,'base64')
+  const ind=new Uint16Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))
+  assert.ok(ind.length/3>15000,name+' full scan triangle budget')
+  for(let i=0;i<ind.length;i+=3){
+    const [a,b,c]=[ind[i],ind[i+1],ind[i+2]].map(index=>{
+      assert.ok(index*3+2<vertices.length,name+' valid portrait index')
+      return new T.Vector3().fromArray(vertices,index*3)
+    })
+    assert.ok(b.sub(a).cross(c.sub(a)).lengthSq()>0,name+' degenerate portrait triangle')
+  }
+}
 // Validate the neck deformation against independent finite differences.
 // A transported normal must be perpendicular to both deformed tangents.
 const sourceNormal=new T.Vector3(.2,.7,.5).normalize()

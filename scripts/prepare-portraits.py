@@ -43,10 +43,10 @@ def export(path, lower, center, span, depth):
                 polygon.append(tuple(x+(y-x)*fraction for x,y in zip(a,b)))
         corners = []
         for vertex in polygon:
-            # Retain finer mesh detail around the nose, lips and eyes.
-            x,y,z,u,v,*_ = vertex
-            step = .015 if abs(x)<.34 and z>.3 and y<.6 else .048
-            key = (step,round(x/step),round(y/step),round(z/step),round(u*64),round(v*64))
+            # Preserve the source triangles, true UV seams and normal splits.
+            # The compact input is already a game-ready scan; collapsing nearby
+            # vertices in unrelated triangles tears the surface at UV islands.
+            key = tuple(round(component, 7) for component in vertex)
             if key not in lookup:
                 lookup[key] = len(records)
                 records.append(vertex)
@@ -54,7 +54,13 @@ def export(path, lower, center, span, depth):
         for j in range(1,len(corners)-1):
             face = [corners[0],corners[j],corners[j+1]]
             if len(set(face))==3:
-                indices.extend(face)
+                # Quantization can collapse tiny boundary triangles; omit only
+                # those with exactly zero area in the stored coordinates.
+                a,b,c = [tuple(round(x*10000) for x in records[i][:3]) for i in face]
+                u = [x-y for x,y in zip(b,a)]
+                v = [x-y for x,y in zip(c,a)]
+                if any(u[(j+1)%3]*v[(j+2)%3]-u[(j+2)%3]*v[(j+1)%3] for j in range(3)):
+                    indices.extend(face)
 
     image = doc['images'][doc['textures'][0]['source']]
     view = doc['bufferViews'][image['bufferView']]
@@ -62,7 +68,7 @@ def export(path, lower, center, span, depth):
     with tempfile.TemporaryDirectory() as work:
         source, resized = Path(work)/'source.jpg', Path(work)/'portrait.jpg'
         source.write_bytes(buffer[start:start+view['byteLength']])
-        subprocess.run(['sips','-Z','384','-s','formatOptions','82',str(source),'--out',str(resized)],
+        subprocess.run(['sips','-Z','768','-s','formatOptions','86',str(source),'--out',str(resized)],
                        check=True,stdout=subprocess.DEVNULL)
         texture = base64.b64encode(resized.read_bytes()).decode()
 
