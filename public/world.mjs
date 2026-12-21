@@ -523,7 +523,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     c.fillText(`3 / 4 / 5: ${formatPays(spec.payouts)}×`,rightX,194)
     c.fillText('Höchster Gewinn je Linie zählt.',rightX,226)
     c.fillText('Spin-Einsatz / 10 je Linie.',rightX,248)
-    if(id==='clover') c.fillText('2 Herzen: 0,8× Linieneinsatz.',rightX,268)
+    if(id==='clover') c.fillText('♥: 2 / 3,8 / 10 / 36× Linieneinsatz.',rightX,268,rightW)
     if(spec.scatter&&spec.scatterPay){
       c.fillStyle=spec.symbolColors?.[spec.scatter]??spec.tone
       c.fillText(`Scatter ${spec.scatter}: ab 3`,rightX,286)
@@ -538,6 +538,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     if(id==='vault'){
       c.fillText('3+ Bücher: 10 Freispiele.',rightX,350)
       c.fillText('Bonussymbol: 2 hohe / 3 niedrige.',rightX,374,rightW)
+      c.fillText('⌬: 2,625 / 14 / 74,375 / 367,5×',rightX,398,rightW)
     }else{
       c.fillText('5+ Kleeblätter: Lock & Win.',rightX,350)
       c.fillText('3 Respins · bei 15: Summe ×2',rightX,374)
@@ -634,7 +635,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     c.fillStyle='#0c111b';c.fillRect(0,0,w,h)
     for(let lane=0;lane<5;lane++){
       const left=pad+lane*col, center=left+col/2
-      const step=idle?cabinetStops[id][lane]:cabinetStep(t,lane,spin.from[lane],spin.to[lane],spec.symbols.length)
+      const step=idle?cabinetStops[id][lane]:cabinetStep(t,lane,spin.from[lane],spin.to[lane],spec.symbols.length,spin.anticipation)
       const stop=Math.floor(step)
       const heldWild=!idle&&id==='fairy'&&result?.previousWilds?.includes(lane)
       const shift=heldWild?0:(step-stop)*row*(id==='reef'&&lane%2===1?-1:1)
@@ -657,8 +658,18 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         c.beginPath();c.roundRect(left+7,mid-row/2+5,col-14,row-10,13)
         if(bright){c.fillStyle=spec.tone+'40';c.fill()}
         c.stroke()
+        const bonus=id==='clover'||id==='fairy'||id==='vault'
+        const scatter=bonus&&symbol===spec.scatter
+        if(scatter){
+          c.fillStyle='#271946';c.strokeStyle='#ffde88';c.lineWidth=2.5
+          c.beginPath();c.roundRect(center-col*.37,mid-row*.4,col*.74,row*.79,13);c.fill();c.stroke()
+        }
         const icon=drawCabinetSymbol(symbol,cloverKind?cloverPrizeColors[cloverKind]:spec.symbolColors?.[symbol]??(bright?'#ffe89a':spec.tone))
         c.drawImage(icon,center-row*.414,mid-row*.414,row*.828,row*.828)
+        if(scatter&&cloverValue==null){
+          c.fillStyle='#ffeca9';c.textAlign='center';c.textBaseline='middle';c.font='800 15px system-ui'
+          c.fillText(id==='clover'?'LOCK & WIN':'FREISPIELE',center,mid+row*.29,col*.64)
+        }
         if(cloverValue!=null){
           const labelY=mid+row*.17
           c.fillStyle='#10241a';c.beginPath();c.roundRect(center-col*.38,labelY,col*.76,25,8);c.fill()
@@ -724,7 +735,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   function animateCabinet(result,age){
     const id=result.variant
     if(!Object.hasOwn(cabinetGames,id)||!result.stops) return
-    cabinetSpins.set(id,{from:cabinetStops[id],to:result.stops,started:performance.now()-age,frame:-1})
+    cabinetSpins.set(id,{from:cabinetStops[id],to:result.stops,started:performance.now()-age,frame:-1,anticipation:result.anticipation,duration:result.duration??reelMs})
     if(id==='clover'){
       cabinet.cloverFrame.material.color.set(cabinetGames.clover.tone)
     }else{
@@ -1615,9 +1626,9 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       else header.material.opacity=reduce?1:.76+Math.sin(age*.012)*.23
     }
     for(const [id,spin] of cabinetSpins){
-      const t=reduce?reelMs:now-spin.started
+      const t=reduce?spin.duration:now-spin.started
       const frame=Math.floor(t/24)
-      if(t>=reelMs){
+      if(t>=spin.duration){
         cabinetSpins.delete(id)
         paintCabinet(reelMs,id)
         const result=cabinetResults[id]

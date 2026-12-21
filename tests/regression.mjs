@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {readdir,readFile} from 'node:fs/promises'
 import {api} from '../src/api.mjs'
 import {newState,gameAction,collectSlot} from '../src/games.mjs'
-import {cabinetGames,loungeOffers,reelMs,nutritionAt} from '../public/effects.mjs'
+import {cabinetGames,loungeOffers,reelMs,cabinetDelay,nutritionAt} from '../public/effects.mjs'
 
 const sqlite=new DatabaseSync(':memory:')
 for(const name of (await readdir(new URL('../drizzle/',import.meta.url))).sort().filter(n=>n.endsWith('.sql'))) {
@@ -28,7 +28,7 @@ for(const variant of [undefined,...Object.keys(cabinetGames)]){
   const s=newState()
   assert.equal(gameAction(s,{action:'slots',bet:25,variant}),undefined)
   assert.equal(s.chips,975)
-  assert.equal(s.pendingSlot.until-s.last.at,reelMs)
+  assert.equal(s.pendingSlot.until-s.last.at,reelMs+cabinetDelay(4,s.last.anticipation))
   assert.equal(collectSlot(s,s.pendingSlot.until-1),false)
   assert.match(gameAction(s,{action:'slots',bet:25,variant}),/Walzen/)
   const payout=s.last.payout
@@ -56,6 +56,9 @@ assert.equal(visit.lounge.until-visit.lounge.started,loungeOffers.company.durati
 // Two players share a 2-second roulette deadline after both place a bet.
 const code=(await call('create',{},a.cookie)).packet.room
 await call('join',{code},b.cookie)
+assert.equal((await call('sit',{seat:'slots-3'},a.cookie)).packet.seat,'slots-3')
+await call('stand',{},a.cookie)
+await call('sit',{seat:'slots-4'},a.cookie,400)
 await call('sit',{seat:'roulette-0'},a.cookie)
 await call('sit',{seat:'roulette-1'},b.cookie)
 const preRoulette=[credited.chips,b.packet.state.chips]

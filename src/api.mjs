@@ -1,5 +1,5 @@
 import {sharedBlackjack} from './shared-blackjack.mjs'
-import {wheelMs,gestureDuration,validEmote,tableDenominations,rouletteBetLimit,feltFields} from '../public/effects.mjs'
+import {seats,wheelMs,gestureDuration,validEmote,tableDenominations,rouletteBetLimit,feltFields} from '../public/effects.mjs'
 import {newState,token,invite,collect,collectSlot,gameAction,visibleState,roundMs,wheel,reds} from './games.mjs'
 
 const week=7*24*3600
@@ -19,7 +19,7 @@ const equal=(a,b)=>{
   return difference===0
 }
 const loginLimit=new Map()
-const validSeat=seat=>typeof seat==='string' && /^(?:(slots|roulette|blackjack|bar|buffet)-[0-2]|lounge-0)$/.test(seat)
+const validSeat=seat=>typeof seat==='string' && Object.hasOwn(seats,seat)
 const seatLifetime=12000
 export async function api(req,db,hosted=false) {
   const url=new URL(req.url)

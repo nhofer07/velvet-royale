@@ -1,4 +1,4 @@
-import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,cabinetWinPayout,cloverFeaturePayout,cloverJackpotOdds,cloverPrizeKind,cloverPrizeValue,lockCloverGrid,cloverValueMultipliers,classicMultiplier,vaultAward,expandCabinetSymbol,wheelMs,reelMs} from '../public/effects.mjs'
+import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,cabinetWinPayout,cloverFeaturePayout,cloverJackpotOdds,cloverPrizeKind,cloverPrizeValue,lockCloverGrid,cloverValueMultipliers,classicMultiplier,vaultAward,expandCabinetSymbol,wheelMs,reelMs,cabinetAnticipation,cabinetDelay} from '../public/effects.mjs'
 
 export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, pendingSlot:null, freeVault:null, freeFairy:null, cloverFeature:null, last:null, nutrition:nutritionAt({})})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
@@ -59,10 +59,12 @@ const finish = (s, game, bet, payout, detail) => {
 // The outcome is returned for the reel animation, but credit is persisted only after it stops.
 function finishSlots(s,bet,payout,detail){
   const at=Date.now()
-  s.pendingSlot={payout,until:at+reelMs}
+  const anticipation=cabinetAnticipation(detail.variant,detail.stops,detail.featureSpin||detail.variant==='fairy'&&detail.free)
+  const duration=reelMs+cabinetDelay(4,anticipation)
+  s.pendingSlot={payout,until:at+duration}
   s.rounds++
   if(payout>bet) s.wins++
-  s.last={game:'slots',net:payout-bet,payout,...detail,at}
+  s.last={game:'slots',net:payout-bet,payout,...detail,at,anticipation,duration}
 }
 export function collectSlot(s,now=Date.now()){
   if(!s.pendingSlot||now<s.pendingSlot.until) return false

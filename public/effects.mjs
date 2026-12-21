@@ -155,7 +155,8 @@ export const cabinetGames={
   vault:{
     title:'Sternengruft', mark:'✷', tone:'#ffd78e', backdrop:'#33233d',
     label:'10 Linien · Freispiele', lines:10, payoutScale:.875, topSymbols:['☾','✷','◈','⌬'],
-    twoPayouts:[.665,1.995,6.65,16.625], payouts:[1.995,4.9875,16.625],
+    twoPayouts:[.8,2.4,9,26], payouts:[2.4,7,26],
+    symbolPayouts:{'⌬':[3,16,85,420]},
     scatter:'✧',scatterPay:[1,5,50],
     symbolColors:{'☾':'#f3d16f','✷':'#ff9369','◈':'#72d6ff','⌬':'#bc91ff','✦':'#ff8fd0','△':'#9af0cb','✧':'#fff3b0'},
     symbols:['☾','✷','◈','⌬','✦','☾','△','✷','◈','☾','✷','◈','⌬','✦','☾','△','✷','◈','☾','✧'],
@@ -164,10 +165,10 @@ export const cabinetGames={
   fairy:{
     title:'Fairy House', mark:'❂', tone:'#b9e8ff', backdrop:'#24234e',
     label:'10 Linien · Haftende Wilds', lines:10, wild:'❂', scatter:'❁',
-    freeGames:8, payouts:[1.34,4.45,12.85],
+    freeGames:8, payouts:[1.7,6,19], symbolPayouts:{'❀':[2.6,10,42]},
     symbols:['♢','☾','♧','❂','♢','✿','☾','❁','♧','♢','❀','☾','✿','♧','♢','❀'],
     symbolColors:{'❂':'#fff0ae','❁':'#ffc4e3','♢':'#a7c7ff','☾':'#f8dd9a','♧':'#a8eebc','✿':'#ffc3fb','❀':'#aaeefa'},
-    rules:['3+ ❁ starten 8 Freispiele.','❂ ersetzt normale Symbole auf Walze 2–4.','Im Bonus füllt ❂ die ganze Walze und bleibt bis zum Ende haften.','Je Linie zählt die beste Kombination ab drei Symbolen.']
+    rules:['3+ ❁ starten 8 Freispiele.','❂ ersetzt normale Symbole auf Walze 2–4.','Im Bonus füllt ❂ die ganze Walze und bleibt bis zum Ende haften.','Je Linie zählt die beste Kombination ab drei Symbolen.','3 / 4 / 5 gleiche: 1,7 / 6 / 19× Linieneinsatz.','❀ zahlt 2,6 / 10 / 42× Linieneinsatz.']
   },
   reef:{
     title:'Nebelriff', mark:'❋', tone:'#83efdf', backdrop:'#12444b',
@@ -222,11 +223,11 @@ export const cabinetGames={
     title:'Kleeblatt-Labor', mark:'☘', tone:'#a5edb5', backdrop:'#173c2c',
     label:'10 Linien · Lock & Win', dedicated:true, scatter:'☘',
     lockTrigger:5, lockRespins:3,
-    lines:10, topSymbols:['✦','◈','♥'], twoPayouts:[.4,1.5,5,14],
+    lines:10, topSymbols:['✦','◈','♥'], twoPayouts:[.6,1.9,6.5,21], symbolPayouts:{'♥':[2,3.8,10,36]},
     symbolColors:{'☘':'#66e58b','✦':'#ffd166','◈':'#58a7ff','♥':'#ff6b81','7':'#f8f6ff','✿':'#e884ff','◇':'#f4bd62'},
     payouts:[3.5,8,22],
     symbols:cloverSymbols,
-    rules:['Hohe Symbole zahlen ab 2 gleichen auf einer Gewinnlinie','Zwei Herzen zahlen 0,8× Linieneinsatz','Niedrige Symbole zahlen ab 3 gleichen von links','5+ Kleeblätter starten Lock & Win mit 3 Respins; neue Treffer setzen sie zurück','Unter 5 gibt es weder Kleeblattwerte noch eine Jackpot-Auszahlung','Wert-Kleeblätter werden nur im Feature gesammelt; bei 15 verdoppelt sich die Summe']
+    rules:['Hohe Symbole zahlen ab 2 gleichen auf einer Gewinnlinie','Zwei Herzen zahlen 2× Linieneinsatz','Niedrige Symbole zahlen ab 3 gleichen von links','5+ Kleeblätter starten Lock & Win mit 3 Respins; neue Treffer setzen sie zurück','Unter 5 gibt es weder Kleeblattwerte noch eine Jackpot-Auszahlung','Wert-Kleeblätter werden nur im Feature gesammelt; bei 15 verdoppelt sich die Summe']
   }
 }
 
@@ -253,8 +254,26 @@ export function cabinetDisplaySymbol(id,lane,stop,row,settledGrid){
 export function cabinetGrid(id,stops){
   return [0,1,2].map(row=>stops.map((stop,lane)=>cabinetSymbol(id,lane,stop,row)))
 }
-export function cabinetStep(t,lane,from,to,size){
-  const progress=clamp((t-lane*55)/(1240+lane*101))
+export function cabinetAnticipation(id,stops,featureSpin){
+  if(!stops||featureSpin||!['vault','fairy','clover'].includes(id)) return null
+  const spec=cabinetGames[id], grid=cabinetGrid(id,stops)
+  let count=0
+  for(let lane=0;lane<stops.length-1;lane++){
+    count+=grid.filter(row=>row[lane]===spec.scatter).length
+    if(count===(spec.lockTrigger??3)-1) return lane
+    if(count>=(spec.lockTrigger??3)) return null
+  }
+  return null
+}
+export function cabinetDelay(lane,anticipation){
+  return anticipation!=null&&lane>anticipation?600+(lane-anticipation-1)*180:0
+}
+export function cabinetStep(t,lane,from,to,size,anticipation=null){
+  const start=lane*55, stop=1240+lane*156
+  const delay=cabinetDelay(lane,anticipation)
+  const cue=delay?1240+anticipation*156:stop
+  const runTime=!delay||t<=cue?t:cue+(t-cue)*(stop-cue)/(stop-cue+delay||1)
+  const progress=clamp((runTime-start)/(stop-start))
   return from+((3+lane)*size+mod(to-from,size))*(1-(1-progress)**2)
 }
 export function cabinetWins(id,grid,bonusSymbol,baseGrid=grid){
@@ -293,7 +312,7 @@ export function cabinetWins(id,grid,bonusSymbol,baseGrid=grid){
       const count=row.findIndex(value=>value!==symbol&&value!==wild)
       const matched=count<0?row.length:count
       if(symbol===spec.scatter||matched<3) return []
-      return [{cells:line.slice(0,matched).map((y,x)=>y*5+x),multiplier:payouts[matched-3],line:lineIndex}]
+      return [{cells:line.slice(0,matched).map((y,x)=>y*5+x),multiplier:(spec.symbolPayouts?.[symbol]??payouts)[matched-3],line:lineIndex}]
     }
     const candidates=[]
     if(symbol&&symbol!==spec.scatter){
@@ -304,9 +323,9 @@ export function cabinetWins(id,grid,bonusSymbol,baseGrid=grid){
       if(count>=minimum){
         const double=symbol===spec.double||(id==='polar'||spec.doubleWild)&&
           row.slice(0,count).filter(value=>value===wild).length>=2
-        const values=top?spec.twoPayouts:payouts
+        const values=spec.symbolPayouts?.[symbol]??(top?spec.twoPayouts:payouts)
         candidates.push({cells:line.slice(0,count).map((y,x)=>y*5+x),
-          multiplier:(id==='clover'&&symbol==='♥'&&count===2?.8:values[count-minimum])*(double?2:1)*(spec.payoutScale??1)})
+          multiplier:values[count-minimum]*(double?2:1)*(spec.payoutScale??1)})
       }
     }
     if(id==='vault'&&bonusSymbol){
@@ -314,7 +333,7 @@ export function cabinetWins(id,grid,bonusSymbol,baseGrid=grid){
       const minimum=top?2:3
       const positions=line.flatMap((y,column)=>grid[y][column]===bonusSymbol?[column]:[])
       if(positions.length>=minimum){
-        const values=top?spec.twoPayouts:spec.payouts
+        const values=spec.symbolPayouts?.[bonusSymbol]??(top?spec.twoPayouts:spec.payouts)
         candidates.push({cells:positions.map(column=>line[column]*5+column),
           multiplier:values[positions.length-minimum]*(spec.payoutScale??1),expandedSymbol:true})
       }

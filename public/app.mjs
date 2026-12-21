@@ -143,12 +143,12 @@ function startWheel(number,color,age=0,shared=false){
   world?.spinWheel(number,elapsed)
 }
 function running(game){
-  if(game==='slots') return Boolean(state.pendingSlot||slotsView&&now()-slotsView.started<reelMs)
+  if(game==='slots') return Boolean(state.pendingSlot||slotsView&&now()-slotsView.started<slotsView.duration)
   if(game==='roulette') return Boolean(wheelView&&now()-wheelView.started<wheelMs)
   return false
 }
 function paintTop(){
-  const credit=state.chips-(!state.pendingSlot&&slotsView&&now()-slotsView.started<reelMs?slotsView.payout??0:0)
+  const credit=state.chips-(!state.pendingSlot&&slotsView&&now()-slotsView.started<slotsView.duration?slotsView.payout??0:0)
   $('balance').textContent=$('fullscreen-balance').textContent=num.format(credit)
   world?.setCabinetCredit(credit)
   $('profile-label').textContent=profile?.name ?? 'Profil'
@@ -819,7 +819,7 @@ function animate(){
   if((current==='roulette'||current==='blackjack')&&seat) updateStationTimer()
   if(slotsView){
     const elapsed=time-slotsView.started
-    if(elapsed<reelMs){
+    if(elapsed<slotsView.duration){
       for(const row of body.querySelectorAll('[data-lane]')){
         const lane=+row.dataset.lane
         const step=reelStep(elapsed,lane,slotsView.from[lane],slotsView.result[lane])
@@ -899,7 +899,8 @@ function play(game,action='play',choice){
       variant:game==='slots'&&seat==='slots-2'?cabinetGame:game==='slots'&&seat==='slots-3'?'clover':undefined})
     if(game==='slots'&&action==='play'){
       const reels=packet.state.last.reels
-      slotsView={variant:packet.state.last.variant,freeBefore:freeSpins(),from:oldReels.map(v=>symbols.indexOf(v)),result:reels.map(v=>symbols.indexOf(v)),payout:packet.state.last.payout,started:now()-(reduce?reelMs:0)}
+      const duration=packet.state.last.duration??reelMs
+      slotsView={duration,variant:packet.state.last.variant,freeBefore:freeSpins(),from:oldReels.map(v=>symbols.indexOf(v)),result:reels.map(v=>symbols.indexOf(v)),payout:packet.state.last.payout,started:now()-(reduce?duration:0)}
       world?.spinSlots(packet.state.last)
     }
     if(game==='blackjack'&&action==='play'&&seat) world?.blackjackChip(bet)
