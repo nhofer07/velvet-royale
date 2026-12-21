@@ -245,7 +245,27 @@ function splitGeometry(model,firstPerson){
   })
 }
 
-export function prepareHumans(data){
+const fabricNames={uniform:'floral_jacquard',casual:'denim_fabric_05',stage:'crepe_satin'}
+
+export async function loadFabrics(){
+  const loader=new T.TextureLoader()
+  const entries=await Promise.all(Object.entries(fabricNames).map(async ([kind,name])=>{
+    const maps=await Promise.allSettled(['nor_gl','rough'].map(suffix=>
+      loader.loadAsync('/fabrics/'+name+'-'+suffix+'.jpg')))
+    const [normalMap,roughnessMap]=maps.map(result=>{
+      if(result.status!=='fulfilled') return null
+      const texture=result.value
+      texture.wrapS=texture.wrapT=T.RepeatWrapping
+      texture.repeat.set(kind==='casual'?5:2,kind==='casual'?5:2)
+      texture.anisotropy=4
+      return texture
+    })
+    return [kind,{normalMap,roughnessMap}]
+  }))
+  return Object.fromEntries(entries)
+}
+
+export function prepareHumans(data,fabrics={}){
   const catalog=Object.fromEntries(Object.entries(data).map(([id,model])=>[id,{
     ...model, geometry:meshGeometry(model), dancer:model.dancer,
     points:Object.fromEntries(model.joints.map(([name,,point])=>[name,vector(...point)]))
@@ -256,14 +276,22 @@ export function prepareHumans(data){
     const [skin,hair,iris]=tone[index%tone.length]
     const fabric=new T.Color(staff?0x111f2a:0x172239)
     const outfit=model.dancer?new T.Color(color).lerp(new T.Color(0x353643),.06):fabric.clone().lerp(new T.Color(color),staff?.19:.24)
+    const {normalMap=null,roughnessMap=null}=fabrics[model.dancer?'stage':staff?'uniform':'casual']??{}
+    const cloth={
+      normalMap,roughnessMap,
+      normalScale:new T.Vector2(model.dancer?.42:.58,model.dancer?.42:.58),
+      bumpMap:normalMap?null:surfaceTexture('fabric'),
+      bumpScale:model.dancer?.00045:.0011
+    }
+    const trouserMaps=fabrics[staff?'uniform':'casual']??{}
     const materials=[
       new T.MeshStandardMaterial({color:skin,roughness:.68,vertexColors:true,bumpMap:surfaceTexture('skin'),bumpScale:.00052}),
-      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.43:.82,metalness:model.dancer?.07:.02,bumpMap:surfaceTexture('fabric'),bumpScale:model.dancer?.00045:.0011,side:model.dancer?T.DoubleSide:T.FrontSide}),
-      new T.MeshStandardMaterial({color:0x27252d,roughness:.87}),
+      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.53:.91,metalness:model.dancer?.035:.0,...cloth,side:model.dancer?T.DoubleSide:T.FrontSide}),
+      new T.MeshStandardMaterial({color:0x27252d,roughness:.96,...trouserMaps,normalScale:new T.Vector2(.29,.29)}),
       new T.MeshStandardMaterial({color:0x1e1a22,roughness:.42}),
       new T.MeshStandardMaterial({color:staff?0xe0ded6:0xa9bbc5,roughness:.76}),
       new T.MeshStandardMaterial({color:0xc9c4b8,roughness:.47}),
-      new T.MeshStandardMaterial({color:model.dancer?0xe0b383:outfit.clone().multiplyScalar(.69),roughness:.55,metalness:model.dancer?.36:.08,side:T.DoubleSide}),
+      new T.MeshStandardMaterial({color:model.dancer?0xe0b383:outfit.clone().multiplyScalar(.69),roughness:.65,metalness:model.dancer?.2:.04,...cloth,side:T.DoubleSide}),
       new T.MeshStandardMaterial({color:hair,roughness:.57,metalness:.015,bumpMap:surfaceTexture('hair'),bumpScale:.0014,side:T.DoubleSide}),
       new T.MeshStandardMaterial({color:staff?0xb38952:0x3e354e,roughness:.52,metalness:.38})
     ]

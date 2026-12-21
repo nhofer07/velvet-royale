@@ -1,11 +1,12 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
-import {prepareHumans} from '/humans.mjs'
+import {prepareHumans,loadFabrics} from '/humans.mjs'
 import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 const modelResponse=await fetch('/humans.json')
 if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
-const makeHuman=prepareHumans(await modelResponse.json())
+const [humanData,fabrics]=await Promise.all([modelResponse.json(),loadFabrics()])
+const makeHuman=prepareHumans(humanData,fabrics)
 
 export const stations={
   slots:{name:'Slots', x:-6.15,z:-2.3, label:2.72,color:'#f498c9'},
