@@ -182,20 +182,20 @@
   {
     "variant": "clover",
     "paidRounds": 500000,
-    "paidHit": 0.3317,
-    "paidNetWin": 0.121198,
-    "paidBreakEven": 0.034664,
-    "bonusTrigger": 0.049924,
-    "featureRounds": 213695,
-    "cycleNetWin": 0.16959,
-    "cycleBreakEven": 0.03212,
-    "rtp": 1.3655467200002205,
+    "paidHit": 0.331076,
+    "paidNetWin": 0.13867,
+    "paidBreakEven": 0.049044,
+    "bonusTrigger": 0.049844,
+    "featureRounds": 214276,
+    "cycleNetWin": 0.185182,
+    "cycleBreakEven": 0.04592,
+    "rtp": 1.535555119999654,
     "rtpCI95": [
-      1.3511374927272062,
-      1.3799559472732348
+      1.5092560081575892,
+      1.5618542318417188
     ],
-    "sd": 5.198399141023735,
-    "max": 180.5
+    "sd": 9.487898123830352,
+    "max": 2040.48
   },
   {
     "variant": "fairy",

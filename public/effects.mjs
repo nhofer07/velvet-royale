@@ -144,7 +144,7 @@ export function vaultAward(grid){return grid.flat().filter(symbol=>symbol==='✧
 export const cloverSymbols=['☘','✦','◈','♥','7','✿','◇','✦','◈','♥','7','✿','◇','✦','◈','♥','☘']
 export const cloverValueMultipliers=[.2,.5,1,1.5,3.5]
 export const cloverJackpotOdds={scale:1_000_000,major:1,minor:50,mini:1000,red:200}
-export const cloverJackpotChips={grand:50000,major:5000,minorCap:5000,miniCap:1000}
+export const cloverJackpotChips={grand:500000,major:50000,minor:25000,mini:5000}
 export const cloverPrizeColors={cash:'#66e58b',mini:'#c4ff63',minor:'#58a7ff',major:'#bd8bff',red:'#ff596b'}
 export const defaultCabinetGame='vault'
 export const cabinetSelection=['vault','fairy','reef','citadel','midnight','neon']
@@ -237,10 +237,10 @@ export const cabinetGames={
     title:'Kleeblatt-Labor', mark:'☘', tone:'#a5edb5', backdrop:'#173c2c',
     label:'10 Linien · Lock & Win', dedicated:true, scatter:'☘',
     lockTrigger:5, lockRespins:3,
-    lines:10, topSymbols:['♥','7'], twoPayouts:[5,20,100,1500], symbolPayouts:{'♥':[2,3.8,10,36],'◈':[15,50,250],'✿':[15,50,250],'✦':[10,25,100]},
+    lines:10, topSymbols:['♥','7'], twoPayouts:[5,20,100,1500], symbolPayouts:{'♥':[2,10,20,36],'◈':[15,50,250],'✿':[15,50,250],'✦':[10,25,100]},
     references:['7 Sieben · ✦ Glocke · ◈ Trauben · ✿ Melone · ◇ Pflaume','☘ Lock-&-Win-Kleeblatt · ♥ eigene Gewinnfigur'],
     symbolColors:{'☘':'#66e58b','✦':'#ffd166','◈':'#58a7ff','♥':'#ff6b81','7':'#f8f6ff','✿':'#e884ff','◇':'#f4bd62'},
-    payouts:[5,15,50],
+    payouts:[10,15,50],
     symbols:cloverSymbols,
     rules:['Hohe Symbole zahlen ab 2 gleichen auf einer Gewinnlinie','Zwei Herzen zahlen 2× Linieneinsatz','Niedrige Symbole zahlen ab 3 gleichen von links','5+ Kleeblätter starten Lock & Win mit 3 Respins; neue Treffer setzen sie zurück','Unter 5 gibt es weder Kleeblattwerte noch eine Jackpot-Auszahlung','Wert-Kleeblätter werden nur im Feature gesammelt; bei 15 verdoppelt sich die Summe']
   }
@@ -400,8 +400,8 @@ export function cloverPrizeKind(roll){
 }
 export function cloverPrizeValue(kind,stake,multiplier){
   if(kind==='major') return cloverJackpotChips.major
-  if(kind==='minor') return Math.min(cloverJackpotChips.minorCap,stake*50)
-  if(kind==='mini') return Math.min(cloverJackpotChips.miniCap,stake*10)
+  if(kind==='minor') return cloverJackpotChips.minor
+  if(kind==='mini') return cloverJackpotChips.mini
   return cloverPrize(stake,multiplier)
 }
 export function cloverPrizeAverage(stake){

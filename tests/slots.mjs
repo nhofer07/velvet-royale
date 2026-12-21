@@ -79,6 +79,11 @@ const heartPair=cabinetWins('clover',[
   ['♥','♥','7','✦','◇'],['7','✦','◈','♥','◇'],['✦','◈','♥','◇','7']
 ]).filter(win=>win.line===1)
 assert.equal(cabinetWinPayout('clover',25,heartPair),5)
+for(const symbol of ['♥','◇','✦','◈','✿','7']){
+  const grid=[[symbol,symbol,symbol,'-','-'],Array(5).fill('-'),Array(5).fill('-')]
+  const line=cabinetWins('clover',grid).filter(win=>win.line===1)
+  assert.ok(cabinetWinPayout('clover',50,line)>=50)
+}
 const cloverSevenPair=cabinetWins('clover',[
   ['7','7','✦','♥','◇'],['✦','◈','♥','◇','7'],['◈','♥','◇','7','✦']
 ]).filter(win=>win.line===1)
@@ -87,7 +92,7 @@ assert.equal(cloverPrize(25,.05),1)
 assert.equal(cloverPrize(25,.1),3)
 assert.equal(cloverPrizeValue('cash',50,.2),10)
 assert.equal(cloverPrizeValue('cash',100,.2),20)
-assert.equal(cloverPrizeValue('minor',25,0)*2,cloverPrizeValue('minor',50,0))
+assert.equal(cloverPrizeValue('minor',25,0),cloverPrizeValue('minor',50,0))
 assert.equal(cloverFeaturePayout({0:1,1:3}),4)
 assert.equal(cloverFeaturePayout({0:1,1:3},true),8)
 assert.equal(cloverFeaturePayout({0:1,1:3},false,true),cloverJackpotChips.grand+4)
@@ -97,9 +102,12 @@ assert.equal(cloverPrizeKind(1),'minor')
 assert.equal(cloverPrizeKind(51),'mini')
 assert.equal(cloverPrizeKind(1051),'red')
 assert.equal(cloverPrizeKind(cloverJackpotOdds.scale-1),'cash')
-assert.equal(cloverPrizeValue('major',25,.1),cloverJackpotChips.major)
-assert.equal(cloverPrizeValue('minor',100000,.1),cloverJackpotChips.minorCap)
-assert.equal(cloverPrizeValue('mini',100000,.1),cloverJackpotChips.miniCap)
+assert.equal(cloverPrizeValue('mini',50,0),5000)
+assert.equal(cloverPrizeValue('minor',50,0),25000)
+assert.equal(cloverPrizeValue('major',25,.1),50000)
+assert.equal(cloverFeaturePayout({},false,true),500000)
+assert.equal(cloverPrizeValue('minor',100000,.1),cloverJackpotChips.minor)
+assert.equal(cloverPrizeValue('mini',100000,.1),cloverJackpotChips.mini)
 assert.ok(cloverPrizeAverage(25)>cloverPrize(25,.2))
 assert.ok(!cabinetGames.clover.symbols.includes('♣'))
 const lockGrid=[['☘','☘','7','✦','◈'],['✦','◈','☘','7','♥'],['7','✦','◈','♥','◇']]

@@ -1,7 +1,7 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
 import {prepareHumans,loadFabrics,loadHeads,loadPortraits} from '/humans.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetSelection,cabinetPaylines,cabinetStep,cabinetDisplaySymbol,cloverPrizeColors,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetSelection,cabinetPaylines,cabinetStep,cabinetDisplaySymbol,cloverPrizeColors,cloverJackpotChips,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 const modelResponse=await fetch('/humans.json')
 if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
@@ -547,7 +547,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     c.fillText('Höchster Gewinn je Linie zählt.',rightX,226)
     c.fillText('Spin-Einsatz / 10 je Linie.',rightX,248)
     if(id==='clover'){
-      c.fillText('♥: 2 / 3,8 / 10 / 36× Linieneinsatz.',rightX,268,rightW)
+      c.fillText(`♥: ${formatPays(spec.symbolPayouts['♥'])}× Linieneinsatz.`,rightX,268,rightW)
       c.fillText(`7: ${formatPays(spec.twoPayouts)}× Linieneinsatz.`,rightX,332,rightW)
     }
     if(spec.scatter&&spec.scatterPay){
@@ -570,8 +570,8 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       c.fillText('5+ Kleeblätter: Lock & Win.',rightX,350)
       c.fillText('3 Respins · bei 15: Summe ×2',rightX,374)
       c.fillStyle='#d9e2ef';c.font='600 12px system-ui, sans-serif'
-      c.fillText('MINI ≤1.000 · MINOR ≤5.000 Chips',rightX,398)
-      c.fillText('MAJOR 5.000 · GRAND 50.000 Chips',rightX,416)
+      c.fillText(`MINI ${chipFormat.format(cloverJackpotChips.mini)} · MINOR ${chipFormat.format(cloverJackpotChips.minor)} Chips`,rightX,398,rightW)
+      c.fillText(`MAJOR ${chipFormat.format(cloverJackpotChips.major)} · GRAND ${chipFormat.format(cloverJackpotChips.grand)} Chips`,rightX,416,rightW)
       c.font='500 11px system-ui, sans-serif'
       c.fillText('Rot 1:5k · Quoten sind eigene Modellwerte',rightX,432)
     }
