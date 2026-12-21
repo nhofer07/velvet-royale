@@ -358,7 +358,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         curl=side===1?.83:.79
       }else if(name==='clap'){
         const close=clapClose(time)
-        point=v(.015+side*mix(.192,.010,close),-.178+side*.010,-.474)
+        point=v(.015+side*mix(.192,.0125,close),-.178+side*.004,mix(-.474,-.402,close))
         rotation=angle(-.13,-side*Math.PI/2,side*.035)
         curl=.05
       }else if(name==='wave'){
@@ -421,7 +421,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         }
       }else if(name==='clap'){
         const close=clapClose(time)
-        target.lerp(v(-.015+side*mix(.205,.012,close),.282+side*.010,.313),lift)
+        target.lerp(v(-.015+side*mix(.205,.017,close),.282+side*.004,.313),lift)
         rotation.set(.17,-side*Math.PI/2,side*.035)
         curl=.04
       }else if(name==='wave'&&index===1){
@@ -461,15 +461,16 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
     gait.landing=Math.max(0,gait.landing-dt*5.5)
     gait.weight=mix(gait.weight,Number(moving&&!airborne&&sitting<.05),1-Math.exp(-dt*12))
     const speed=Math.min(4.45,distance/Math.max(dt,.001))
-    gait.phase+=moving&&!airborne?Math.min(distance,.25)/(.92+speed*.23)*Math.PI*2:0
+    gait.phase+=moving&&!airborne?Math.min(distance,.25)/(.72+speed*.19)*Math.PI*2:0
     const turn=Math.atan2(Math.sin(facing-body.rotation.y),Math.cos(facing-body.rotation.y))
     body.rotation.y+=turn*(1-Math.exp(-dt*11))
     const yaw=o.rotation.y+body.rotation.y
     const swing=Math.sin(gait.phase)
-    body.position.y=-.035-.16*sitting-.057*gait.landing+.009*gait.weight*Math.cos(gait.phase*2)
+    body.position.y=-.045-.16*sitting-.057*gait.landing+.009*gait.weight*Math.cos(gait.phase*2)
     body.updateWorldMatrix(true,false)
     const forward=v(Math.sin(yaw),0,Math.cos(yaw))
     const motion=distance>1e-5?v(delta.x/distance,0,delta.z/distance):forward
+    const floorTargets=[]
     for(const [index,limb] of legs.entries()){
       const side=index===0?1:-1
       const phase=((gait.phase/(Math.PI*2)+index*.5)%1+1)%1
@@ -499,7 +500,7 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
           const t=clamp((phase-stance)/(1-stance))
           // Replan while the foot is airborne so a corner does not leave
           // the next contact stranded along the previous direction.
-          foot.to.copy(rest).addScaledVector(motion,(.92+speed*.23)*((1-stance)*(1-t)+stance*.48))
+          foot.to.copy(rest).addScaledVector(motion,(.72+speed*.19)*((1-stance)*(1-t)+stance*.48))
           foot.position.copy(foot.from).lerp(foot.to,walkEase(t))
           foot.position.y=rest.y+Math.sin(t*Math.PI)*(.065+.025*speed/4.45)
         }else if(foot.swing) foot.position.copy(foot.to)
@@ -522,6 +523,23 @@ export function createActorRig(Tools,scene,camera,reduce,onSmoke,makeHuman){
         foot.position.x=rest.x+offset.x
         foot.position.z=rest.z+offset.z
       }
+      floorTargets.push({limb,foot,side})
+    }
+    // Keep a planted ankle reachable by slightly lowering the pelvis, rather
+    // than pulling the foot through the floor or sliding it to the hip.
+    let reachDrop=0
+    for(const {limb,foot} of floorTargets){
+      if(foot.swing) continue
+      const hip=body.localToWorld(limb.leg.position.clone())
+      const horizontal=Math.hypot(hip.x-foot.position.x,hip.z-foot.position.z)
+      const length=limb.upperLength+limb.lowerLength-.004
+      const vertical=Math.sqrt(Math.max(0,length*length-horizontal*horizontal))
+      reachDrop=Math.max(reachDrop,hip.y-foot.position.y-vertical)
+    }
+    gait.reachDrop=floorTargets.length?Math.min(.075,Math.max(reachDrop,(gait.reachDrop??0)*Math.exp(-dt*12))):0
+    body.position.y-=gait.reachDrop
+    body.updateWorldMatrix(true,false)
+    for(const {limb,foot,side} of floorTargets){
       const target=body.worldToLocal(foot.position.clone())
       solveJoint(limb.leg,limb.shin,limb.upperLength,limb.lowerLength,target,v(side*.12,0,1))
       limb.plant??=new T.Quaternion()

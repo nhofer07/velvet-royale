@@ -186,7 +186,78 @@ for(let frame=0;frame<540;frame++){
   }
 }
 assert.ok(plantedFrames>80)
-assert.ok(maxContactError<.30,'Unreachable stance target: '+maxContactError)
+assert.ok(maxContactError<.02,'Unreachable stance target: '+maxContactError)
+for(const [variant,speed] of [['staff',1.6],['guest',1.6],['staff',3.4],['guest',3.4]]){
+  const actor=actors.avatar(0,0,0x752248,true,false,variant)
+  let samples=0,maxError=0,releases=0
+  for(let frame=0;frame<300;frame++){
+    const dt=1/60,yaw=frame<150?0:Math.PI/2
+    const previous=actor.gait?.feet.map(f=>f&&{position:f.position.clone(),swing:f.swing})
+    actor.o.position.x+=Math.sin(yaw)*speed*dt
+    actor.o.position.z+=Math.cos(yaw)*speed*dt
+    actors.locomotion(actor,true,yaw,dt,0)
+    actors.expression(actor,frame*1000/60)
+    scene.updateMatrixWorld(true)
+    for(const [index,foot] of actor.gait.feet.entries()){
+      if(foot.recovering) releases++
+      if(!previous?.[index]||previous[index].swing||foot.swing||foot.recovering) continue
+      assert.ok(foot.position.distanceTo(previous[index].position)<1e-8,'Stance moved')
+      const actual=actor.human.legs[index].foot.getWorldPosition(new T.Vector3())
+      maxError=Math.max(maxError,actual.distanceTo(foot.position));samples++
+    }
+  }
+  assert.ok(samples>70,variant+' '+speed+' insufficient stance samples')
+  assert.ok(releases<30,variant+' '+speed+' excessive foot release '+releases)
+  assert.ok(maxError<.035,variant+' '+speed+' max stance error '+maxError)
+  console.log('PASS:',variant,speed+' m/s',samples+' planted frames','max ankle error',maxError.toFixed(4),'releases',releases)
+}
+// Sample actual skinned palm surfaces around the wrist-to-middle-finger
+// landmarks, not the IK targets. Measure closest vertex distance as well as
+// signed horizontal separation in the canonical camera/body frame.
+function palmContact(mesh){
+  mesh.skeleton.update()
+  const {position,skinWeight,skinIndex}=mesh.geometry.attributes
+  const palms=['L','R'].map(side=>{
+    const wrist=mesh.skeleton.bones.find(x=>x.name==='wrist.'+side)
+    const middle=mesh.skeleton.bones.find(x=>x.name==='finger3-1.'+side)
+    const center=wrist.getWorldPosition(new T.Vector3()).lerp(middle.getWorldPosition(new T.Vector3()),.55)
+    const ix=mesh.skeleton.bones.indexOf(wrist),points=[]
+    for(let i=0;i<position.count;i++){
+      let weight=0
+      for(let j=0;j<4;j++) if(skinIndex.getComponent(i,j)===ix) weight+=skinWeight.getComponent(i,j)
+      if(weight<.55) continue
+      const point=mesh.localToWorld(mesh.getVertexPosition(i,new T.Vector3()))
+      if(point.distanceTo(center)<.055) points.push(point)
+    }
+    assert.ok(points.length>100,'Sufficient palm vertex samples')
+    return {center,points,min:Math.min(...points.map(p=>p.x)),max:Math.max(...points.map(p=>p.x))}
+  }).sort((a,b)=>a.center.x-b.center.x)
+  let nearest=Infinity
+  for(const a of palms[0].points) for(const b of palms[1].points) nearest=Math.min(nearest,a.distanceTo(b))
+  return {nearest,gap:palms[1].min-palms[0].max}
+}
+const contactFigures=['staff','guest'].map(name=>actors.avatar(0,0,0xa14675,false,false,name))
+const clapContacts=[]
+for(const time of [440,540,650,1020,1530,2070]){
+  const gesture={name:'clap',time,lift:1,bow:0}
+  actors.firstPerson(gesture,false,null)
+  scene.updateMatrixWorld(true)
+  let skin
+  camera.traverse(child=>{if(child.isSkinnedMesh&&!skin) skin=child})
+  const palms=[palmContact(skin)]
+  for(const actor of contactFigures){
+    actors.pose(actor,gesture,false,0,0)
+    actors.expression(actor,time)
+    scene.updateMatrixWorld(true)
+    palms.push(palmContact(actor.human.mesh))
+  }
+  if(time===440||time===650) assert.ok(palms.every(p=>p.nearest>.12),'Hands open between beats')
+  else{
+    assert.ok(palms.every(p=>p.nearest<.006&&p.gap>=-.003&&p.gap<=.006),JSON.stringify(palms))
+    clapContacts.push(...palms.map(p=>p.nearest))
+  }
+}
+console.log('PASS: first-person, male and female clap skin contact; peak max nearest vertex gap:',Math.max(...clapContacts).toFixed(4),'m')
 for(const name of ['clap','wave','cheer','bow','smoke']){
   for(let time=0;time<2500;time+=40){
     actors.firstPerson({name,time,lift:1,bow:name==='bow'?.6:0},false,null)
