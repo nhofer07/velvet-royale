@@ -1,4 +1,4 @@
-import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,wheelMs,reelMs} from '../public/effects.mjs'
+import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,classicMultiplier,vaultAward,wheelMs,reelMs} from '../public/effects.mjs'
 
 export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, last:null, nutrition:nutritionAt({})})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
@@ -207,18 +207,16 @@ export function gameAction(s, data, room) {
     const grid=cabinetGrid(variant,stops)
     const wins=cabinetWins(variant,grid)
     const multiplier=wins.reduce((total,win)=>total+win.multiplier,0)
-    const scatters=variant==='vault'?grid[1].filter(symbol=>symbol==='✧').length:0
-    const awarded=scatters>=3?5:scatters===2?2:0
+    const awarded=variant==='vault'?vaultAward(grid):0
     if(awarded) s.freeVault={bet:stake,remaining:Math.min(12,(s.freeVault?.remaining??0)+awarded)}
-    finishSlots(s,free?0:stake,stake*multiplier,{variant,stops,grid,reels:grid[1],wins,awarded,free})
+    finishSlots(s,free?0:stake,Math.round(stake*multiplier*2)/2,{variant,stops,grid,reels:grid[1],wins,awarded,free})
     return
   }
   if(!(action==='blackjack'?blackjackDenominations:denominations).includes(bet) || bet>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
   s.chips-=bet
   if(action==='slots') {
     const reels=[slots[random(6)],slots[random(6)],slots[random(6)]]
-    const distinct=new Set(reels).size
-    const multiplier=distinct===1 ? (reels[0]==='7'?30:12) : distinct===2 ? 2 : 0
+    const multiplier=classicMultiplier(reels)
     finishSlots(s,bet,bet*multiplier,{reels})
   } else {
     const cards=shuffledDeck()

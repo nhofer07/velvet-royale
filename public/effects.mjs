@@ -136,62 +136,67 @@ export function rouletteMultiplier(field,number){
   return 0
 }
 
+export function classicMultiplier(reels){
+  if(reels[0]===reels[1]&&reels[1]===reels[2]) return reels[0]==='7'?25:12
+  return reels[0]===reels[1]||reels[1]===reels[2]?2:0
+}
+export function vaultAward(grid){return grid[1].filter(symbol=>symbol==='✧').length>=3?5:0}
 export const defaultCabinetGame='vault'
 const linePatterns=[[0,0,0,0,0],[1,1,1,1,1],[2,2,2,2,2],[0,1,2,1,0],[2,1,0,1,2]]
 export const cabinetGames={
   vault:{
     title:'Sternengruft', mark:'✷', tone:'#ffd78e', backdrop:'#33233d',
-    label:'5 Linien · Freispiele',
+    label:'5 Linien · Freispiele', payouts:[3.5,8.5,27.5],
     symbols:['☾','✷','◈','⌬','✦','☾','△','✷','◈','✧'],
-    rules:['3 / 4 / 5 gleiche ab links: 2× / 5× / 16×','✷ verdoppelt den Gewinn seiner Linie','2 ✧ in der Mitte geben 2 Freispiele; ab 3 gibt es 5']
+    rules:['3 / 4 / 5 gleiche ab links: 3,5× / 8,5× / 27,5×','✷ verdoppelt den Gewinn seiner Linie','Ab 3 ✧ in der Mitte: 5 Freispiele']
   },
   reef:{
     title:'Nebelriff', mark:'❋', tone:'#83efdf', backdrop:'#12444b',
-    label:'Gruppen ab 4 Symbolen',
-    symbols:['❋','◉','❖','∿','◬','◆','◉','∿'],
-    rules:['4+ gleiche, seitlich verbundene Zeichen','4 / 5 / 6 Zeichen: 2× / 4× / 7×','7–8 Zeichen: 12× · ab 9 Zeichen: 20×']
+    label:'Gruppen ab 4 Symbolen', clusterPays:[1.9,4,7,12,20],
+    symbols:['❋','◉','◉','❖','∿','◬','◆','∿'],
+    rules:['4+ gleiche, seitlich verbundene Zeichen','4 / 5 / 6 Zeichen: 1,9× / 4× / 7×','7–8 Zeichen: 12× · ab 9 Zeichen: 20×']
   },
   polar:{
     title:'Polarstation', mark:'ϟ', tone:'#a9c7ff', backdrop:'#22395e',
-    label:'3 Linien · Blitz-Wild',
+    label:'3 Linien · Blitz-Wild', payouts:[2.2,5,14],
     symbols:['✻','ϟ','◈','◉','⛰','⊕','❅','◇','◌','⌁'],
-    rules:['3 / 4 / 5 gleiche ab links: 2× / 5× / 14×','ϟ ersetzt andere Zeichen','2+ Blitze in einer Gewinnfolge: doppelt']
+    rules:['3 / 4 / 5 gleiche ab links: 2,2× / 5× / 14×','ϟ ersetzt andere Zeichen','2+ Blitze in einer Gewinnfolge: doppelt']
   },
   orchard:{
     title:'Rubinernte', mark:'◆', tone:'#ff8a86', backdrop:'#451f32',
-    label:'3 Linien · Rubin zahlt doppelt', lines:3, double:'◆', payouts:[2,6,18],
-    symbols:['♣','●','♥','♣','◆','✿','●','7','♥','✿','●','♣','♥'],
-    rules:['3 / 4 / 5 gleiche ab links: 2× / 6× / 18×','◆ verdoppelt seinen Liniengewinn','Gewinne auf allen drei waagerechten Linien']
+    label:'3 Linien · Rubin zahlt doppelt', lines:3, double:'◆', payouts:[2.5,7,22],
+    symbols:['♣','●','♥','♣','◆','✿','●','♣','♥'],
+    rules:['3 / 4 / 5 gleiche ab links: 2,5× / 7× / 22×','◆ verdoppelt seinen Liniengewinn','Gewinne auf allen drei waagerechten Linien']
   },
   midnight:{
     title:'Mitternachtsexpress', mark:'◒', tone:'#ffbd7d', backdrop:'#392639',
-    label:'5 Linien · Fahrkarten-Scatter', payouts:[2,5,12], scatter:'▣', scatterPay:[4,10,24],
+    label:'5 Linien · Fahrkarten-Scatter', payouts:[2.3,5.7,13.7], scatter:'▣', scatterPay:[4.5,11,27],
     symbols:['♠','◒','♣','◈','◒','▣','♠','♣','✸','◒','♠','◈','♣','✸','◒','♠','♣'],
-    rules:['3 / 4 / 5 gleiche ab links: 2× / 5× / 12×','3 / 4 / 5+ ▣ auf dem ganzen Feld: 4× / 10× / 24×','Fahrkarten zahlen als Scatter']
+    rules:['3 / 4 / 5 gleiche ab links: 2,3× / 5,7× / 13,7×','3 / 4 / 5+ ▣ auf dem ganzen Feld: 4,5× / 11× / 27×','Fahrkarten zahlen als Scatter']
   },
   citadel:{
     title:'Jadezitadelle', mark:'♜', tone:'#8ee8ac', backdrop:'#183a36',
     label:'243 Gewinnwege · Portal-Wild', ways:true, wild:'✥', payouts:[1,3,7],
-    symbols:['♜','♣','◈','△','♠','✥','❖','♥','♣','◈','♠','◆','♥','♣','△','◈','♠','♥'],
+    symbols:['♜','♣','◈','△','♠','✥','❖','♥','⬢','◇','⊕','◆','✿','⌬','☀','⌁','✦','◒','♢','☾'],
     rules:['Gleiche Zeichen auf 3+ benachbarten Walzen von links','Jede Kombination zählt · 1× / 3× / 7× je Gewinnweg','✥ ersetzt normale Symbole']
   },
   neon:{
     title:'Neonnacht', mark:'✸', tone:'#f99cdd', backdrop:'#2c2049',
-    label:'5 Linien · Neon-Wild', wild:'✸', doubleWild:true, payouts:[2,5,13],
+    label:'5 Linien · Neon-Wild', wild:'✸', doubleWild:true, payouts:[1.7,4.1,10.7],
     symbols:['♥','◈','⌁','✦','♠','7','⌁','✸','♠','◈','♥','☾','♠','✦','7','⌁'],
-    rules:['3 / 4 / 5 gleiche ab links: 2× / 5× / 13×','✸ ersetzt normale Symbole','2+ Wilds in einer Gewinnfolge: doppelte Auszahlung']
+    rules:['3 / 4 / 5 gleiche ab links: 1,7× / 4,1× / 10,7×','✸ ersetzt normale Symbole','2+ Wilds in einer Gewinnfolge: doppelte Auszahlung']
   },
   solar:{
     title:'Sonnenarchiv', mark:'☀', tone:'#ffcb72', backdrop:'#422b26',
-    label:'Sonnen-Scatter · 5 Linien', payouts:[2,4,11], scatter:'☀', scatterPay:[3,8,20],
+    label:'Sonnen-Scatter · 5 Linien', payouts:[3.4,6.7,18.5], scatter:'☀', scatterPay:[5,13.4,33.6],
     symbols:['◈','⌬','♢','△','✦','☀','⌬','♢','◈','✧','△','♢','⌬','✦','◈','♢','⌬','△'],
-    rules:['3 / 4 / 5 gleiche ab links: 2× / 4× / 11×','3 / 4 / 5+ ☀ irgendwo: 3× / 8× / 20×','Sonnen zahlen als Scatter']
+    rules:['3 / 4 / 5 gleiche ab links: 3,4× / 6,7× / 18,5×','3 / 4 / 5+ ☀ irgendwo: 5× / 13,4× / 33,6×','Sonnen zahlen als Scatter']
   },
   forge:{
     title:'Kobaltwerk', mark:'⬢', tone:'#88c8ff', backdrop:'#1d304b',
-    label:'Gruppen ab 5 Symbolen', cluster:5,
-    symbols:['⬢','⬡','◈','△','◉','⌬','△','◈','⬢','✦','△','◉','◈','⬢'],
-    rules:['5+ gleiche Symbole, seitlich verbunden','5 / 6 / 7–8 Zeichen: 4× / 7× / 12×','Ab 9 Zeichen: 20×']
+    label:'Gruppen ab 5 Symbolen', cluster:5, clusterPays:[0,8,13,23,38],
+    symbols:['⬢','⬢','⬡','◈','◈','△','◉','⌬','△','⬢','✦','◉','◈','△'],
+    rules:['5+ gleiche Symbole, seitlich verbunden','5 / 6 / 7–8 Zeichen: 8× / 13× / 23×','Ab 9 Zeichen: 38×']
 
   }
 }
@@ -200,6 +205,11 @@ export function cabinetSymbol(id,lane,stop,row){
   const strip=cabinetGames[id].symbols
   const direction=id==='reef' && lane%2===1 ? -1 : 1
   return strip[mod(stop+(1-row)*direction,strip.length)]
+}
+// Settled results belong to the paytable/reel layout that produced them.
+// A saved result from an earlier version must still display its exact grid.
+export function cabinetDisplaySymbol(id,lane,stop,row,settledGrid){
+  return settledGrid?.[row]?.[lane]??cabinetSymbol(id,lane,stop,row)
 }
 export function cabinetGrid(id,stops){
   return [0,1,2].map(row=>stops.map((stop,lane)=>cabinetSymbol(id,lane,stop,row)))
@@ -226,7 +236,10 @@ export function cabinetWins(id,grid){
         }
       }
       const size=group.length
-      if(size>=clusterMin) wins.push({cells:group,multiplier:size>=9?20:size>=7?12:size===6?7:size===5?4:2})
+      if(size>=clusterMin){
+        const tier=size>=9?4:size>=7?3:size===6?2:size===5?1:0
+        wins.push({cells:group,multiplier:spec.clusterPays[tier]})
+      }
     }
     return wins
   }

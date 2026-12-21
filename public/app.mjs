@@ -422,7 +422,7 @@ function drawGame(){
     content=`
       ${physical?'<p class="desc">Klick auf den Automaten, um die Walzen zu starten.</p>':`<div class="reels">${reelValues.map((v,lane)=>`<div class="reel" data-lane="${lane}">${symbols.map(symbol=>`<span ${symbol===v?'':'hidden'}>${symbol}</span>`).join('')}</div>`).join('')}</div>`}
       <div class="flex bet-row" aria-label="Einsatz">${chips}</div>${start('Walzen starten')}
-      <p class="rules">Drei gleiche Symbole zahlen 12×, drei Siebener 30×. Zwei gleiche Symbole zahlen 2×.</p>`
+      <p class="rules">Drei gleiche Symbole zahlen 12×, drei Siebener 25×. Zwei gleiche Symbole nebeneinander zahlen 2×.</p>`
   }else if(game==='roulette'){
     const colorLabels={red:'Rot',black:'Schwarz',zero:'Null'}
     const number=animating?'·':wheelView?.number??result?.number??'·'

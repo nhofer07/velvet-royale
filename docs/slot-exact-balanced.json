@@ -1,0 +1,112 @@
+{
+  "classic": {
+    "outcomes": 216,
+    "paidHit": 0.3055555555555556,
+    "paidNetWin": 0.3055555555555556,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpinsPerPaid": 0,
+    "baseRtp": 0.9490740740740741,
+    "rtp": 0.9490740740740741,
+    "baseSd": 2.537167981211217
+  },
+  "vault": {
+    "outcomes": 100000,
+    "paidHit": 0.108,
+    "paidNetWin": 0.108,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0.00856,
+    "freeSpinsPerPaid": 0.04471269547498404,
+    "baseRtp": 0.9254,
+    "rtp": 0.9667771283925504,
+    "baseSd": 4.17219424763517
+  },
+  "reef": {
+    "outcomes": 32768,
+    "paidHit": 0.25933837890625,
+    "paidNetWin": 0.25933837890625,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpinsPerPaid": 0,
+    "baseRtp": 0.95286865234375,
+    "rtp": 0.95286865234375,
+    "baseSd": 2.288459353843346
+  },
+  "polar": {
+    "outcomes": 100000,
+    "paidHit": 0.154,
+    "paidNetWin": 0.154,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpinsPerPaid": 0,
+    "baseRtp": 0.95688,
+    "rtp": 0.95688,
+    "baseSd": 3.425508526569449
+  },
+  "orchard": {
+    "outcomes": 59049,
+    "paidHit": 0.1440329218106996,
+    "paidNetWin": 0.1440329218106996,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpinsPerPaid": 0,
+    "baseRtp": 0.9481786313062033,
+    "rtp": 0.9481786313062033,
+    "baseSd": 3.641268273449292
+  },
+  "midnight": {
+    "outcomes": 1419857,
+    "paidHit": 0.21647391251372497,
+    "paidNetWin": 0.21647391251372497,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpinsPerPaid": 0,
+    "baseRtp": 0.9543207520193935,
+    "rtp": 0.9543207520193935,
+    "baseSd": 2.4518223332196856
+  },
+  "citadel": {
+    "outcomes": 3200000,
+    "paidHit": 0.18625,
+    "paidNetWin": 0.146875,
+    "paidBreakEven": 0.039375,
+    "bonusTrigger": 0,
+    "freeSpinsPerPaid": 0,
+    "baseRtp": 0.9442153125,
+    "rtp": 0.9442153125,
+    "baseSd": 4.162188307385975
+  },
+  "neon": {
+    "outcomes": 1048576,
+    "paidHit": 0.2377910614013672,
+    "paidNetWin": 0.2377910614013672,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpinsPerPaid": 0,
+    "baseRtp": 0.9508523941040039,
+    "rtp": 0.9508523941040039,
+    "baseSd": 2.753252630166549
+  },
+  "solar": {
+    "outcomes": 1889568,
+    "paidHit": 0.17930765127267184,
+    "paidNetWin": 0.17930765127267184,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpinsPerPaid": 0,
+    "baseRtp": 0.9536718445697641,
+    "rtp": 0.9536718445697641,
+    "baseSd": 2.6048895373296115
+  },
+  "forge": {
+    "outcomes": 537824,
+    "paidHit": 0.08438820134467781,
+    "paidNetWin": 0.08438820134467781,
+    "paidBreakEven": 0,
+    "bonusTrigger": 0,
+    "freeSpinsPerPaid": 0,
+    "baseRtp": 0.959622478729101,
+    "rtp": 0.959622478729101,
+    "baseSd": 3.5551835771765607
+  }
+}

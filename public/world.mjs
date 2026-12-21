@@ -1,7 +1,7 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
 import {prepareHumans,loadFabrics,loadHeads,loadPortraits} from '/humans.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetDisplaySymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 const modelResponse=await fetch('/humans.json')
 if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
@@ -544,7 +544,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       c.fillStyle=vignette;c.fillRect(left,pad,col,h-pad*2)
       for(let cell=-1;cell<4;cell++){
         const mid=pad+(cell+.5)*row+shift
-        const symbol=cabinetSymbol(cabinetGame,lane,stop,cell)
+        const symbol=cabinetDisplaySymbol(cabinetGame,lane,stop,cell,idle?result?.grid:null)
         const bright=winning.has(cell*5+lane)&&cell>=0&&cell<3
         c.strokeStyle=bright?spec.tone:'#f9eddf26';c.lineWidth=bright?3:1.5
         c.beginPath();c.roundRect(left+7,mid-row/2+5,col-14,row-10,13)

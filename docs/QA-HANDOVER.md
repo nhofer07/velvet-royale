@@ -92,3 +92,26 @@ Die Laufzeit verwendet echte relative Positions- und Normalen-Morphs `blink` und
 - Klatschen: vor der Änderung ca. 36 mm nächster Mesh-Vertex-Abstand der Handflächen in Ego-Perspektive bei 540 ms; dritte Person männlich ca. 10,4 mm horizontale Überlappung. Neue IK-Ziele näher am Körper, leicht reduzierte Höhenversetzung, individuell kalibrierte Zielbreite. Messmethode: tatsächlich verformte Hautvertices mit >55% Handgelenksgewicht in 55-mm-Umkreis um anatomischen Handflächenmittelpunkt, nicht reine IK-Ziele. Peak max. nächster Vertex-Abstand 4,6 mm bei Ego/männlich/weiblich über vier Klatschbeats, horizontale Überlappung <3 mm; >12 cm Abstand in den offenen Phasen. Sichtprüfung realer Handflächen weiterhin notwendig.
 - Lokomotion: reduzierte Schrittlänge und automatische kleine Beckenabsenkung (bis 75 mm zusätzlich), wenn ein gepflanzter Knöchel sonst außerhalb der Beinreichweite liegt. Ziel und Weltkontakt bleiben unverändert, losgelöste Schritte können sich erholen. Ursprünglicher Geh-/Dreh-/Sprung-/Sitztest: 219 gepflanzte Messframes, max. Abstand gerundet 0,000 m gegenüber 0,070 m zuvor. Separate zwei Körpervarianten bei 1,6 und 3,4 m/s, 316/231 gepflanzte Frames pro Modell, 9/8 Erholungsfreigaben beim Richtungswechsel, max. Knöchelfehler gerundet 0,0000 m. Messung gilt für Gelenkposition, nicht automatisch für komplette Schuhsohle/Materialkollision; Browser-Abnahme bleibt offen.
 - 4.500 Tanzframes und Griffknochen-Tests weiterhin PASS; neue vollständige visuelle Pol-Kontaktanalyse und Stoff-/Schulterblattprüfung noch nicht erledigt. Die aktualisierten Tests und der vollständige Build werden nach dieser Etappe ausgeführt.
+
+## Etappe 3b – ausgewogene Slots: exakte Enumeration + 2,5 Mio. bezahlte Drehungen
+
+Statische, für alle Spieler identische Reel-Strips und Paytables; keine adaptiven Auszahlungen, kein Echtgeld. Angepasst: Classic zahlt zwei gleiche nur nebeneinander, drei Siebener 25×, drei andere gleiche 12×. Vault startet 5 Freispiele ab drei mittleren Scatter-Symbolen (vorher zwei), Free-Spin-Retrigger und Cap bleiben unverändert. Cluster-Strips von Reef/Forge und Jadezitadelle-Ways-Strip korrigiert, übrige Gewinnfaktoren angepasst. Die Gewinntabellen sind entsprechend aktualisiert. Zehntel-Faktoren werden mit den gültigen Einsätzen exakt in halben Chips abgerechnet; frühere bereits gespeicherte Ergebnisse/ausstehende Auszahlungen und Bonusansprüche bleiben unverändert. Nach Wiederverbindung wird das tatsächlich gespeicherte Grid angezeigt, nicht der neue Strip für einen alten Stop.
+
+`node scripts/exact-slots.mjs` enumeriert jede gleichwahrscheinliche Reel-Stop-Kombination. Vault-Chain berücksichtigt die Wahrscheinlichkeit weiterer Freispiele und den bestehenden Cap über eine endliche Markov-Rekursion. `node scripts/audit-slots.mjs 250000` verwendet die tatsächliche Server-Engine inklusive einmaliger Einlösung. 250.000 bezahlte Drehungen pro Spiel, zusammen 2.500.000; Freispiele zusätzlich. Standardabweichung des vollständigen Zyklus pro bezahltem Einsatz (siehe Rohdaten für 95%-Intervalle).
+
+| Spiel | Exakter RTP | Simulation | Treffer bezahlt | Netto + bezahlt | Bonusstart | SD |
+|---|---:|---:|---:|---:|---:|---:|
+| classic | 94.91% | 95.43% | 30.65% | 30.65% | 0.00% | 2.55 |
+| vault | 96.68% | 96.99% | 10.76% | 10.76% | 0.85% | 4.32 |
+| reef | 95.29% | 96.15% | 26.05% | 26.05% | 0.00% | 2.30 |
+| polar | 95.69% | 97.33% | 15.55% | 15.55% | 0.00% | 3.47 |
+| orchard | 94.82% | 95.39% | 14.45% | 14.45% | 0.00% | 3.67 |
+| midnight | 95.43% | 95.79% | 21.66% | 21.66% | 0.00% | 2.46 |
+| citadel | 94.42% | 93.97% | 18.59% | 14.68% | 0.00% | 4.27 |
+| neon | 95.09% | 95.73% | 23.91% | 23.91% | 0.00% | 2.76 |
+| solar | 95.37% | 94.91% | 17.97% | 17.97% | 0.00% | 2.59 |
+| forge | 95.96% | 95.26% | 8.38% | 8.38% | 0.00% | 3.55 |
+
+Alle exakten RTP-Werte liegen im festgelegten 94–97%-Korridor, Varianz und Trefferquoten unterscheiden sich bewusst nach Spieltyp. Polar-Stichprobe liegt knapp außerhalb des asymptotischen 95%-Konfidenzintervalls (2,37 Standardfehler, bei zehn unabhängigen Vergleichen erwartbare Abweichung), alle Abweichungen <4 SE. Rein rechnerisch exakter Wert Polar 95,688%. Sternengruft exakter Bonusstart 0,856%; Jadezitadelle bezahlt ca. 18,625% der Drehungen aus, aber ein Teil davon nur Einsatz zurück, darum geringere Nettogewinnquote. Keine Echtgelderträge versprochen, alle Werte virtuelle Chips; eine einzelne Sitzung kann stark abweichen. Statistische Auswertung ist nicht regulatorische Zertifizierung. Die ursprünglichen Vergleichsquellen sind in Etappe 3a dokumentiert.
+
+QA: `tests/slots.mjs` kontrolliert Classic-Enumeration, Scatter-Regel, Grid/Payout-Rundung, Freispiele mit ursprünglichem Einsatz, idempotente Verbuchung, Darstellung historischer Grid-Daten und protokollierte Simulation vs. exakte Werte; in `npm test` integriert. Vollständige Browser-Abnahme mit neuer Paytable bleibt offen.
