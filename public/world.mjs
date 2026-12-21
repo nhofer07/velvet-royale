@@ -1677,12 +1677,9 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const bow=(gesture?.bow??0)*(reduce?.56:1)
     const pitch=viewPitch+Math.cos(elapsed*1.8)*intox*.012-bow*.53
     const shift=fullTable?(stations[spot.game].x-spot.x)*.13:0
-    const touchAge=controlTouch?now-controlTouch.started:0
-    const lean=spot?.game==='slots'&&controlTouch&&!reduce?
-      .23*Math.min(clamp(touchAge/235),clamp((touchEnd-touchAge)/210)):0
-    camera.position.set(o.position.x+shift*seatBlend+Math.sin(yaw)*(bow*.14+lean),
-      1.61+lift*seatBlend+height+bob-bow*.19-lean*.20,
-      o.position.z+(['bar','lounge','buffet'].includes(spot?.game)?-back:back)*seatBlend+Math.cos(yaw)*(bow*.14+lean))
+    camera.position.set(o.position.x+shift*seatBlend+Math.sin(yaw)*bow*.14,
+      1.61+lift*seatBlend+height+bob-bow*.19,
+      o.position.z+(['bar','lounge','buffet'].includes(spot?.game)?-back:back)*seatBlend+Math.cos(yaw)*bow*.14)
     target.set(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch))
     camera.lookAt(target)
     camera.rotateZ(roll)
