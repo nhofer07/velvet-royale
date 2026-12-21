@@ -23,6 +23,16 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   renderer.toneMappingExposure=1.13
   renderer.outputColorSpace=T.SRGBColorSpace
   mount.append(renderer.domElement)
+  // Opt-in QA telemetry. No gameplay or account changes.
+  const qaPanel=new URLSearchParams(location.search).get('qa')==='1'?document.createElement('output'):null
+  let frameTimes=[],qaStarted=performance.now(),qaPrevious=qaStarted
+  if(qaPanel){
+    qaPanel.setAttribute('aria-label','Performance-Messung')
+    qaPanel.style.cssText='position:absolute;right:12px;top:12px;z-index:5;font:12px monospace;color:#fff;background:#141018d9;padding:8px;pointer-events:none;white-space:pre'
+    qaPanel.textContent='Performance wird gemessen …'
+    mount.append(qaPanel)
+  }
+
   const scene=new T.Scene()
   scene.fog=new T.FogExp2(0x191129,.012)
   const camera=new T.PerspectiveCamera(73,1,.035,72)
@@ -1631,6 +1641,20 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       actors.expression(previewModel,now,.015,-.09)
       renderer.render(studio,previewCamera)
     }else renderer.render(scene,activeCamera())
+    if(qaPanel){
+      const timestamp=performance.now()
+      const delay=timestamp-qaPrevious
+      qaPrevious=timestamp
+      if(delay>0&&delay<1000) frameTimes.push(delay)
+      if(timestamp-qaStarted>=5000&&frameTimes.length){
+        const sorted=frameTimes.slice().sort((a,b)=>a-b)
+        const sum=frameTimes.reduce((a,b)=>a+b,0)
+        const p95=sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.95))]
+        qaPanel.textContent=`${(1000*frameTimes.length/sum).toFixed(1)} FPS · P95 ${p95.toFixed(1)} ms\n${renderer.info.render.calls} Drawcalls · ${renderer.info.render.triangles.toLocaleString('de-DE')} Tri.\n${renderer.domElement.width}×${renderer.domElement.height} px`
+        qaStarted=timestamp;frameTimes=[]
+      }
+    }
+
   })
   function walkToStation(game,chair){
     if(seated||escort) return false

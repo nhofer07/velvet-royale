@@ -1,5 +1,5 @@
 import * as T from '/three.module.min.js'
-import {fitAvatarBody,fitHeadPoint} from '/avatar-body.mjs'
+import {smoothAvatarNormals,fitAvatarBody,fitHeadPoint} from '/avatar-body.mjs'
 
 const down=new T.Vector3(0,-1,0)
 const sideNames=['L','R']
@@ -93,7 +93,7 @@ function softTissueMorphs(geometry,data){
       offsets.set([0,y,z],i*3)
       deformed.setXYZ(i,pos.getX(i),pos.getY(i)+y,pos.getZ(i)+z)
     }
-    shape.computeVertexNormals()
+    smoothAvatarNormals(shape,geometry.userData.normalSeams)
     const normals=Float32Array.from(shape.getAttribute('normal').array,(value,i)=>value-restNormals.array[i])
     geometry.morphAttributes.position.push(new T.BufferAttribute(offsets,3))
     geometry.morphAttributes.normal.push(new T.BufferAttribute(normals,3))
@@ -579,7 +579,7 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
     const complexion=({amber:1,jade:3,rose:2})[variant]??index%tone.length
     const [skin,hair,iris]=tone[complexion]
     const fabric=new T.Color(staff?0x111f2a:0x172239)
-    const outfit=model.dancer?new T.Color(color).lerp(new T.Color(0x353643),.06):fabric.clone().lerp(new T.Color(color),staff?.19:.24)
+    const outfit=model.dancer?new T.Color(color).lerp(new T.Color(0x261423),.27):fabric.clone().lerp(new T.Color(color),staff?.19:.24)
     const {normalMap=null,roughnessMap=null}=fabrics[model.dancer?'stage':staff?'uniform':'casual']??{}
     const cloth={
       normalMap,roughnessMap,
@@ -590,7 +590,7 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
     const trouserMaps=fabrics[staff?'uniform':'casual']??{}
     const materials=[
       new T.MeshStandardMaterial({color:skin,roughness:.68,vertexColors:true,bumpMap:surfaceTexture('skin'),bumpScale:.00052}),
-      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.39:.91,metalness:model.dancer?.055:.0,...cloth,side:model.dancer?T.DoubleSide:T.FrontSide}),
+      new T.MeshStandardMaterial({color:outfit,roughness:model.dancer?.58:.91,metalness:model.dancer?.025:.0,...cloth,side:model.dancer?T.DoubleSide:T.FrontSide}),
       new T.MeshStandardMaterial({color:0x27252d,roughness:.96,...trouserMaps,normalScale:new T.Vector2(.29,.29)}),
       new T.MeshStandardMaterial({color:0x1e1a22,roughness:.42}),
       new T.MeshStandardMaterial({color:staff?0xe0ded6:0xa9bbc5,roughness:.76}),
@@ -615,6 +615,45 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
         layer.morphAttributes=geometry.morphAttributes
         layer.morphTargetsRelative=true
       }
+    }
+    if(model.dancer&&model[key]?.geometry.hasAttribute('stageTrim')){
+      // Opaque embroidered satin stagewear: narrow dark edging follows
+      // the actual garment boundary, fine repeated stitching adds texture
+      // without changing coverage or adding floating geometry.
+      materials[1].onBeforeCompile=shader=>{
+        shader.vertexShader='attribute float stageTrim; varying float vStageTrim; varying vec2 vStageFabric;\n'+
+          shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvStageTrim=stageTrim; vStageFabric=uv;')
+        shader.fragmentShader='varying float vStageTrim; varying vec2 vStageFabric;\n'+
+          shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+            vec2 t=vStageFabric*32.0;
+            float weave=.5+.5*sin(t.x*6.283+sin(t.y*3.1416))*sin(t.y*6.283);
+            float embroidery=smoothstep(.72,.93,weave)*.30;
+            diffuseColor.rgb *= mix(.92-embroidery,.42,vStageTrim);
+          `)
+      }
+      materials[1].customProgramCacheKey=()=> 'opaque-stage-embroidery-v1'
+    }
+    // A continuous lapel/shirt mask replaces the former stair-stepped
+    // material assignment per triangle. All cloth stays on the same mesh.
+    if(!model.dancer&&model[key]?.geometry.hasAttribute('bodySource')){
+      const crown=female?1.6526:1.773
+      materials[1].onBeforeCompile=shader=>{
+        shader.uniforms.uniformCrown={value:crown}
+        shader.uniforms.uniformShirt={value:materials[4].color}
+        shader.vertexShader='attribute vec3 bodySource; varying vec3 vBodySource;\n'+
+          shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBodySource=bodySource;')
+        shader.fragmentShader='uniform float uniformCrown; uniform vec3 uniformShirt; varying vec3 vBodySource;\n'+
+          shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+            float y=vBodySource.y/uniformCrown;
+            float x=abs(vBodySource.x);
+            float front=smoothstep(.018,.031,vBodySource.z);
+            float width=max(0.0,(y-.665)*.35);
+            float shirt=(1.0-smoothstep(width-.002,width+.002,x))*smoothstep(.665,.688,y)*front;
+            float lapel=(1.0-smoothstep(width+.024,width+.029,x))*smoothstep(width+.001,width+.009,x)*smoothstep(.672,.70,y)*front;
+            diffuseColor.rgb=mix(diffuseColor.rgb,uniformShirt,shirt)*mix(1.0,.73,lapel);
+          `)
+      }
+      materials[1].customProgramCacheKey=()=> 'continuous-uniform-v1'
     }
     const fitted=model[key]
     if(fitted){
@@ -647,27 +686,27 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
     mesh.updateMatrixWorld(true)
     mesh.bind(new T.Skeleton(bones))
     clothing.bind(mesh.skeleton,mesh.bindMatrix)
-    // Juna's body can disappear on some WebGL implementations while the
-    // bone-attached hair remains visible. Keep her existing skin weights,
-    // pose, and separate garments but bake those two surfaces on the CPU.
-    // The usual GPU skinning path remains unchanged for other avatars.
+    // Some WebGL implementations intermittently drop a skinned body
+    // while drawing its portrait. This occurred with Juna and Liv. Bake
+    // all three stage bodies consistently, preserving the same rig and
+    // garments. Other roles stay on the inexpensive GPU skinning path.
     let updateCpuSkin=null
     let disposeCpuSkin=()=>{}
-    if(variant==='jade'&&!firstPerson){
+    if(model.dancer&&!firstPerson){
       const full=fitted?.geometry??model.geometry
       const baked=new T.BufferGeometry()
       const positions=full.attributes.position.clone()
       positions.setUsage(T.DynamicDrawUsage)
       baked.setAttribute('position',positions)
       baked.setIndex(full.index)
-      baked.computeVertexNormals()
+      smoothAvatarNormals(baked,full.userData.normalSeams)
       const normals=baked.attributes.normal
       normals.setUsage(T.DynamicDrawUsage)
       const surfaces=[skinGeometry,clothesGeometry].map(source=>{
         const geometry=new T.BufferGeometry()
         geometry.setAttribute('position',positions)
         geometry.setAttribute('normal',normals)
-        for(const name of ['uv','color']) if(source.hasAttribute(name)) geometry.setAttribute(name,source.attributes[name])
+        for(const name of ['uv','color','stageTrim']) if(source.hasAttribute(name)) geometry.setAttribute(name,source.attributes[name])
         geometry.setIndex(source.index)
         for(const {start,count,materialIndex} of source.groups) geometry.addGroup(start,count,materialIndex)
         const surface=new T.Mesh(geometry,materials)
@@ -678,7 +717,10 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
       // Layers affect the individual draw call, not its attached children.
       mesh.layers.disable(0)
       clothing.layers.disable(0)
-      const point=vector()
+      const source=full.attributes.position.array
+      const jointIndices=full.attributes.skinIndex.array,jointWeights=full.attributes.skinWeight.array
+      const morphs=full.morphAttributes.position.map(attribute=>attribute.array)
+      const transforms=bones.map(()=>new T.Matrix4()),boneMatrix=new T.Matrix4()
       let lastUpdate=-Infinity
       updateCpuSkin=(time,force=false)=>{
         if(!force&&time>=lastUpdate&&time-lastUpdate<1000/30-1) return
@@ -686,12 +728,30 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
         mesh.updateWorldMatrix(true,true)
         mesh.updateMatrixWorld(true)
         mesh.skeleton.update()
-        for(let i=0;i<positions.count;i++){
-          mesh.getVertexPosition(i,point)
-          positions.setXYZ(i,point.x,point.y,point.z)
+        for(let i=0;i<transforms.length;i++){
+          boneMatrix.fromArray(mesh.skeleton.boneMatrices,i*16)
+          transforms[i].multiplyMatrices(mesh.bindMatrixInverse,boneMatrix).multiply(mesh.bindMatrix)
+        }
+        const dest=positions.array,influences=mesh.morphTargetInfluences
+        for(let i=0,j=0;i<source.length;i+=3,j+=4){
+          let x=source[i],y=source[i+1],z=source[i+2]
+          for(let m=0;m<morphs.length;m++){
+            const influence=influences[m]
+            x+=influence*morphs[m][i];y+=influence*morphs[m][i+1];z+=influence*morphs[m][i+2]
+          }
+          let px=0,py=0,pz=0
+          for(let k=j;k<j+4;k++){
+            const w=jointWeights[k]
+            if(!w) continue
+            const e=transforms[jointIndices[k]].elements
+            px+=w*(x*e[0]+y*e[4]+z*e[8]+e[12])
+            py+=w*(x*e[1]+y*e[5]+z*e[9]+e[13])
+            pz+=w*(x*e[2]+y*e[6]+z*e[10]+e[14])
+          }
+          dest[i]=px;dest[i+1]=py;dest[i+2]=pz
         }
         positions.needsUpdate=true
-        baked.computeVertexNormals()
+        smoothAvatarNormals(baked,full.userData.normalSeams)
       }
       disposeCpuSkin=()=>{
         for(const surface of surfaces) surface.geometry.dispose()

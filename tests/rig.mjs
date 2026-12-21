@@ -12,6 +12,14 @@ const {revueDancers}=await import('../public/effects.mjs')
 const models=JSON.parse(await readFile(new URL('../public/humans.json',import.meta.url),'utf8'))
 const headData=JSON.parse(await readFile(new URL('../public/heads.json',import.meta.url),'utf8'))
 for(const body of Object.values(headData)) body.textures=body.images.map(()=>new T.Texture())
+// The original topology remains intact in both template meshes.
+for(const [name,template] of Object.entries(headData)){
+  const body=template.body
+  const indices=Buffer.from(body.index,'base64')
+  const positions=Buffer.from(body.position,'base64')
+  assert.ok(indices.length/6>79000,name+' full body triangle count')
+  assert.ok(positions.length/6>40000,name+' full body vertices')
+}
 const portraitData=JSON.parse(await readFile(new URL('../public/portraits.json',import.meta.url),'utf8'))
 for(const [name,portrait] of Object.entries(portraitData)){
   portrait.map=new T.Texture();portrait.eyeMap=new T.Texture()
@@ -81,9 +89,9 @@ const {dancerSilhouette}=await import('../public/avatar-body.mjs')
 for(const variant of ['amber','jade','rose']){
   const delta=new T.Vector3()
   dancerSilhouette(new T.Vector3(.07,1.205,.10),variant,delta)
-  assert.ok(delta.z>.025&&delta.z<.05)
+  assert.ok(delta.z>.02&&delta.z<.05)
   dancerSilhouette(new T.Vector3(.09,.875,-.125),variant,delta)
-  assert.ok(delta.z<-.025&&delta.z>-.05)
+  assert.ok(delta.z<-.018&&delta.z>-.05)
   dancerSilhouette(new T.Vector3(.50,1.32,-.02),variant,delta)
   assert.ok(delta.length()<.001)
 }
@@ -106,7 +114,7 @@ for(const [index,dancer] of revueDancers.entries()){
   const clothing=skin.children.find(child=>child.isSkinnedMesh)
   assert.equal(skin.frustumCulled,false)
   assert.equal(clothing.frustumCulled,false)
-  if(dancer.model==='jade'){
+  if(dancer.model){
     assert.equal(skin.layers.mask,0)
     assert.equal(clothing.layers.mask,0)
     assert.equal(skin.children.filter(child=>child.isMesh&&!child.isSkinnedMesh).length,2)
@@ -119,6 +127,9 @@ for(const [index,dancer] of revueDancers.entries()){
   assert.equal(otherOutfit.mesh.material[0].color.getHex(),expectedComplexion,dancer.name+' complexion changed with clothing')
   otherOutfit.dispose()
   assert.ok(clothing.material[1].bumpMap.isDataTexture)
+  const trim=clothing.geometry.attributes.stageTrim
+  assert.ok(trim&&trim.array.some(v=>v>.9)&&trim.array.some(v=>v===0))
+  assert.ok(trim.array.every(v=>Number.isFinite(v)&&v>=0&&v<=1))
   assert.ok(skin.geometry.index.count>0&&clothing.geometry.index.count>0)
   assert.ok(skin.geometry.attributes.position.count>5000)
   for(const entry of [skin,clothing]) assert.ok(entry.geometry.attributes.position.array.every(Number.isFinite))
@@ -139,14 +150,15 @@ for(const [index,dancer] of revueDancers.entries()){
       }
       assert.ok(bounds.max.y-bounds.min.y>.8 && bounds.max.y<2.4, dancer.name+' collapsed or displaced geometry')
       assert.ok(bounds.min.distanceTo(pole)<2.5 && bounds.max.distanceTo(pole)<3, dancer.name+' geometry outside stage')
-      if(dancer.model==='jade'){
+      if(dancer.model){
+        figure.human.updateCpuSkin(frame/30*1000,true)
         const visible=skin.children.filter(child=>child.isMesh&&!child.isSkinnedMesh)
         for(const surface of visible){
           const position=surface.geometry.attributes.position
           const cpu=new T.Vector3().fromBufferAttribute(position,surface.geometry.index.getX(120))
           assert.ok(cpu.toArray().every(Number.isFinite))
           const gpu=skin.getVertexPosition(surface.geometry.index.getX(120),new T.Vector3())
-          assert.ok(cpu.distanceTo(gpu)<.04,'CPU surface drift')
+          assert.ok(cpu.distanceTo(gpu)<.0001,'CPU surface drift')
         }
       }
     }

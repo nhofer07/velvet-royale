@@ -72,8 +72,11 @@ $('sound').onclick=()=>{
 }
 updateSound()
 function sync(data){
-  const old=room, oldState=state
+  const old=room, oldState=state, previousProfileId=profile?.id
   if('profile' in data) profile=data.profile
+  // Guest identity may first be allocated by a game action without a room
+  // change. The 3D table must know that player's ID before painting cards.
+  if(profile?.id!==previousProfileId) world?.setIdentity(profile,room,false)
   if(data.state){
     state=data.state
     if(bodyShapeOf(oldState)!==bodyShapeOf(state)) world?.setBodyShape(bodyShapeOf(state))

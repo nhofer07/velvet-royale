@@ -75,7 +75,7 @@ export function fitHeadPoint(vertex,template,neckCut,destination){
 // The original and clothing vertices use the same smooth, source-space
 // deformation. No skeleton length changes, no detached overlays.
 export function dancerSilhouette(vertex,variant,out){
-  const [chest,hip,seat]=({amber:[.032,.015,.028],jade:[.040,.020,.034],rose:[.036,.018,.031]})[variant]??[.034,.017,.030]
+  const [chest,hip,seat]=({amber:[.028,.012,.021],jade:[.034,.016,.026],rose:[.030,.014,.024]})[variant]??[.030,.014,.024]
   const {x,y,z}=vertex
   const bell=(v,c,w)=>Math.exp(-(((v-c)/w)**2))
   const torso=1-T.MathUtils.smoothstep(Math.abs(x),.135,.19)
@@ -83,9 +83,25 @@ export function dancerSilhouette(vertex,variant,out){
   const hipMask=bell(y,.875,.13)
   const seatMask=hipMask*bell(Math.abs(x),.09,.10)*T.MathUtils.smoothstep(-z,.035,.115)
   const sideMask=hipMask*T.MathUtils.smoothstep(Math.abs(x),.045,.16)*(1-T.MathUtils.smoothstep(Math.abs(x),.19,.25))
-  return out.set(Math.sign(x)*hip*sideMask,0,chest*chestMask-seat*seatMask)
+  const waist=bell(y,1.055,.095)*T.MathUtils.smoothstep(Math.abs(x),.045,.12)*(1-T.MathUtils.smoothstep(Math.abs(x),.14,.20))
+  return out.set(Math.sign(x)*(hip*sideMask+.012*waist),0,chest*chestMask-seat*seatMask)
 }
 
+// UV islands must not become hard anatomical edges. Average the normal
+// of coincident source vertices, within the same skin/garment surface.
+export function smoothAvatarNormals(geometry,groups=geometry.userData.normalSeams){
+  geometry.computeVertexNormals()
+  if(!groups) return
+  const n=geometry.attributes.normal
+  for(const ids of groups){
+    let x=0,y=0,z=0
+    for(const i of ids){x+=n.getX(i);y+=n.getY(i);z+=n.getZ(i)}
+    const magnitude=Math.hypot(x,y,z)
+    if(magnitude<1e-8) continue
+    for(const i of ids) n.setXYZ(i,x/magnitude,y/magnitude,z/magnitude)
+  }
+  n.needsUpdate=true
+}
 export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut,portrait=false}){
   const {body,cutoff}=template
   const sourceHip=body.skeleton.find(([name])=>name==='Hips')[1][1]
@@ -94,6 +110,7 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut,
   const sourceHeight=female?1.6526:1.773
   const scale=model.height/sourceHeight
   const transforms=transfers(body,model)
+  const pelvisIndex=model.joints.findIndex(([name])=>name==='root')
   const src=decode(body.position,Int16Array)
   const sourceJoints=decode(body.joints,Uint8Array)
   const sourceWeights=decode(body.weights,Uint8Array)
@@ -134,6 +151,24 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut,
       fitted.lerp(aligned,lateral*lower*upper)
       dancerSilhouette(vertex,model.variant,aligned)
       fitted.addScaledVector(aligned,scale)
+      // Gluteal and waist surface travels with the pelvis, not with one
+      // bending thigh. Blend smoothly back to the original leg weights.
+      const pelvisShare=T.MathUtils.smoothstep(vertex.y,sourceHip-.10,sourceHip-.022)*
+        (1-T.MathUtils.smoothstep(vertex.y,sourceHip+.015,sourceHip+.115))*.85
+      if(pelvisShare>0){
+        const merged=new Map()
+        for(let k=0;k<4;k++){
+          const index=indices[i*4+k]
+          merged.set(index,(merged.get(index)??0)+weights[i*4+k]*(1-pelvisShare))
+        }
+        merged.set(pelvisIndex,(merged.get(pelvisIndex)??0)+pelvisShare)
+        const strongest=[...merged].sort((a,b)=>b[1]-a[1]).slice(0,4)
+        const sum=strongest.reduce((total,[,weight])=>total+weight,0)
+        for(let k=0;k<4;k++){
+          indices[i*4+k]=strongest[k]?.[0]??0
+          weights[i*4+k]=(strongest[k]?.[1]??0)/sum
+        }
+      }
 
     }
     if(!firstPerson&&Math.abs(vertex.x)<.125&&vertex.y>cutoff-.085){
@@ -186,8 +221,7 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut,
     }else if(y<.531) material=2
     else if(x<armMax-.012&&y*crown<cutoff-.025){
       const sleeve=x>shoulder
-      const shirt=!sleeve&&z>.027&&y>.676&&x<(y-.65)*.32
-      material=sleeve&&x>armMax-.042||shirt?4:1
+      material=sleeve&&x>armMax-.042?4:1
     }
     groups[material].push(...triangle)
   }
@@ -196,8 +230,50 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut,
   geometry.setAttribute('uv',new T.BufferAttribute(uv,2,true))
   geometry.setAttribute('skinIndex',new T.BufferAttribute(indices,4))
   geometry.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
+  geometry.setAttribute('bodySource',new T.BufferAttribute(Float32Array.from(src,c=>c*.0001),3))
   geometry.setIndex(Array.from(all))
-  geometry.computeVertexNormals()
+  if(model.dancer){
+    // True garment boundaries, ignoring duplicated vertices at UV seams.
+    const canonical=new Map(),vertices=new Map(),edges=new Map()
+    const ids=groups[1]
+    function key(i){
+      return src[i*3]+':'+src[i*3+1]+':'+src[i*3+2]
+    }
+    for(const i of ids){
+      const k=key(i)
+      if(!canonical.has(k)) canonical.set(k,i)
+      vertices.set(i,canonical.get(k))
+    }
+    for(let i=0;i<ids.length;i+=3){
+      for(let j=0;j<3;j++){
+        const a=vertices.get(ids[i+j]),b=vertices.get(ids[i+(j+1)%3])
+        if(a===b) continue
+        const edge=Math.min(a,b)+':'+Math.max(a,b)
+        const entry=edges.get(edge)??{a,b,count:0,weight:Math.hypot(
+          points[a*3]-points[b*3],points[a*3+1]-points[b*3+1],points[a*3+2]-points[b*3+2])}
+        entry.count++
+        edges.set(edge,entry)
+      }
+    }
+    const distance=new Float32Array(src.length/3).fill(.025)
+    for(const {a,b,count} of edges.values()) if(count===1) distance[a]=distance[b]=0
+    for(let round=0;round<7;round++) for(const {a,b,weight} of edges.values()){
+      distance[a]=Math.min(distance[a],distance[b]+weight)
+      distance[b]=Math.min(distance[b],distance[a]+weight)
+    }
+    const edgeWeight=new Float32Array(src.length/3)
+    for(const [i,j] of vertices) edgeWeight[i]=1-T.MathUtils.smoothstep(distance[j],.004,.013)
+    geometry.setAttribute('stageTrim',new T.BufferAttribute(edgeWeight,1))
+  }
+  const skinSet=new Set(all.subarray(0,body.skinCount))
+  const coincident=new Map()
+  for(let i=0;i<points.length/3;i++){
+    const key=[Number(skinSet.has(i)),src[i*3],src[i*3+1],src[i*3+2]].join(':')
+    if(!coincident.has(key)) coincident.set(key,[])
+    coincident.get(key).push(i)
+  }
+  geometry.userData.normalSeams=[...coincident.values()].filter(ids=>ids.length>1)
+  smoothAvatarNormals(geometry)
   geometry.computeBoundingSphere()
   const layers=[true,false].map(skin=>{
     const layer=new T.BufferGeometry()

@@ -78,20 +78,26 @@ def export(path, cutoff):
         uv = accessor(attrs['TEXCOORD_0']) if 'TEXCOORD_0' in attrs else None
         faces = [i for i, in accessor(primitive['indices'])]
         if primitive['material'] == 0:
-            def spacing(p):
-                if p[1] > cutoff-.045 and abs(p[0]) < .14:
-                    return .0028
-                if abs(p[0]) > (0.62 if cutoff > 1.5 else .56):
-                    return .004
-                return .009
-            body_faces = collapse(faces, positions, spacing)
+            def intact(faces, positions):
+                # Keep UV islands, anatomical folds and the real garment edge.
+                # Only discard faces that are degenerate after quantization.
+                points = [tuple(round(c*10000) for c in p) for p in positions]
+                result = []
+                for i in range(0,len(faces),3):
+                    a,b,c = (points[v] for v in faces[i:i+3])
+                    u = [x-y for x,y in zip(b,a)]
+                    v = [x-y for x,y in zip(c,a)]
+                    if any(u[(j+1)%3]*v[(j+2)%3]-u[(j+2)%3]*v[(j+1)%3] for j in range(3)):
+                        result.extend(faces[i:i+3])
+                return result
+            body_faces = intact(faces, positions)
             skin_count = len(body_faces)
             skin_size = len(positions)
             garment = data['meshes'][0]['primitives'][6]
             garment_attributes = garment['attributes']
             garment_positions = accessor(garment_attributes['POSITION'])
             garment_faces = [i for i, in accessor(garment['indices'])]
-            body_faces += [v+skin_size for v in collapse(garment_faces, garment_positions, spacing)]
+            body_faces += [v+skin_size for v in intact(garment_faces, garment_positions)]
             body_positions = positions + garment_positions
             body_uv = uv + accessor(garment_attributes['TEXCOORD_0'])
             vertices = list(dict.fromkeys(body_faces))
