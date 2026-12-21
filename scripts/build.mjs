@@ -1,9 +1,14 @@
 import {cp,mkdir,readFile,writeFile} from 'node:fs/promises'
+import {brotliCompressSync} from 'node:zlib'
 import {contentTypes} from '../src/handler.mjs'
 
 const root=new URL('../',import.meta.url)
 const at=path=>new URL(path,root)
 const assets=Object.fromEntries(await Promise.all(Object.values(contentTypes).map(async ([name,type])=>{
+  if(type.startsWith('application/json')){
+    const model=await readFile(at('public/'+name))
+    return [name,{encoding:'br',base64:brotliCompressSync(model).toString('base64')}]
+  }
   const binary=type.startsWith('image/')
   const data=await readFile(at('public/'+name),binary?'base64':'utf8')
   return [name,binary?{base64:data}:data]
@@ -20,6 +25,6 @@ if(hostingManifest){
   await writeFile(at('dist/.openai/hosting.json'),hostingManifest)
 }
 await Promise.all([
-  writeFile(at('dist/server/index.js'),source.join('\n')+'\nconst assets='+JSON.stringify(assets)+';\nconst respond=handler(name=>typeof assets[name]==="string"?assets[name]:Uint8Array.from(atob(assets[name].base64),byte=>byte.charCodeAt(0)),true);\nexport default {fetch(request,env){return respond(request,env.DB)}};\n'),
+  writeFile(at('dist/server/index.js'),source.join('\n')+'\nconst assets='+JSON.stringify(assets)+';\nconst respond=handler(name=>{const asset=assets[name]; if(typeof asset==="string") return asset; const bytes=Uint8Array.from(atob(asset.base64),byte=>byte.charCodeAt(0)); return asset.encoding?{bytes,encoding:asset.encoding}:bytes},true);\nexport default {fetch(request,env){return respond(request,env.DB)}};\n'),
   cp(at('drizzle/'),at('dist/drizzle/'),{recursive:true})
 ])

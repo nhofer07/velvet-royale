@@ -1,12 +1,12 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
-import {prepareHumans,loadFabrics,loadHeads} from '/humans.mjs'
+import {prepareHumans,loadFabrics,loadHeads,loadPortraits} from '/humans.mjs'
 import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 const modelResponse=await fetch('/humans.json')
 if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
-const [humanData,fabrics,heads]=await Promise.all([modelResponse.json(),loadFabrics(),loadHeads()])
-const makeHuman=prepareHumans(humanData,fabrics,heads)
+const [humanData,fabrics,heads,portraits]=await Promise.all([modelResponse.json(),loadFabrics(),loadHeads(),loadPortraits()])
+const makeHuman=prepareHumans(humanData,fabrics,heads,portraits)
 
 export const stations={
   slots:{name:'Slots', x:-6.15,z:-2.3, label:2.72,color:'#f498c9'},
@@ -888,7 +888,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     label.addEventListener('click',()=>onDancer(index))
     overlay.append(label)
     dancers.push({figure,pole:new T.Vector3(x,0,z),label,anchor:new T.Vector3(x-.63,1.56,z)})
-    lamp(scene,x-.36,2.73,z,[0xff74b0,0x8bf5e9,0xffcb71][index],8,4)
+    lamp(scene,x-.36,2.73,z,[0xffa4c6,0xc0e9df,0xffdb9c][index],4,4)
   }
   sign(scene,'VELVET REVUE','BÜHNE','#f8c5c6',7.99,2.63,4.72,3.10,.66).rotation.y=-Math.PI/2
   const lounge=platform(loungeLayout.x,loungeLayout.z,1.07,1.35,aubergine)

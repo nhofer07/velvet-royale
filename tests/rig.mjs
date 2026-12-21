@@ -12,7 +12,9 @@ const {revueDancers}=await import('../public/effects.mjs')
 const models=JSON.parse(await readFile(new URL('../public/humans.json',import.meta.url),'utf8'))
 const headData=JSON.parse(await readFile(new URL('../public/heads.json',import.meta.url),'utf8'))
 for(const body of Object.values(headData)) body.textures=body.images.map(()=>new T.Texture())
-const makeHuman=prepareHumans(models,{},headData)
+const portraitData=JSON.parse(await readFile(new URL('../public/portraits.json',import.meta.url),'utf8'))
+for(const portrait of Object.values(portraitData)) portrait.map=new T.Texture()
+const makeHuman=prepareHumans(models,{},headData,portraitData)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera()
 function attach(parent,obj,x=0,y=0,z=0){obj.position.set(x,y,z);parent.add(obj);return obj}
 const group=(parent,x,y,z)=>attach(parent,new T.Group(),x,y,z)
@@ -142,7 +144,7 @@ for(const name of ['clap','wave','cheer','bow','smoke']){
 for(const name of Object.keys(models)){
   const human=makeHuman(0x75314c,name,0)
   const headSurfaces=human.mesh.children.filter(child=>child.isSkinnedMesh).slice(1)
-  assert.equal(headSurfaces.length,5,name+' head materials')
+  assert.equal(headSurfaces.length,1,name+' head materials')
   human.joints.head.rotation.y=.35
   human.mesh.updateMatrixWorld(true)
   human.mesh.skeleton.update()

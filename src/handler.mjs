@@ -11,6 +11,7 @@ export const contentTypes={
   '/app.mjs':['app.mjs','text/javascript; charset=utf-8'],
   '/realtime.mjs':['realtime.mjs','text/javascript; charset=utf-8'],
   '/humans.mjs':['humans.mjs','text/javascript; charset=utf-8'],
+  '/portraits.json':['portraits.json','application/json; charset=utf-8'],
   '/heads.json':['heads.json','application/json; charset=utf-8'],
   '/humans.json':['humans.json','application/json; charset=utf-8'],
   '/fabrics/crepe_satin-nor_gl.jpg':['fabrics/crepe_satin-nor_gl.jpg','image/jpeg'],
@@ -33,9 +34,13 @@ export function handler(asset,hosted=false){
       if(pathname.startsWith('/api/')) return await api(request,db,hosted)
       const file=contentTypes[pathname]
       if(!file || !['HEAD','GET'].includes(request.method)) return new Response('Nicht gefunden',{status:404})
-      return new Response(request.method==='HEAD'?null:await asset(file[0]),{headers:{
+      const resource=await asset(file[0])
+      const encoding=resource.encoding
+      const body=request.method==='HEAD'?null:resource.bytes??resource
+      return new Response(body,{encodeBody:encoding?'manual':undefined,headers:{
         ...headers,
         'Content-Type':file[1],
+        ...(encoding?{'Content-Encoding':encoding}:{}),
         'Cache-Control':pathname==='/three.module.min.js'?'public, max-age=604800':'no-cache'
       }})
     }catch(error){

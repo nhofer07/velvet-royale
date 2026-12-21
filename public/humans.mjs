@@ -288,6 +288,91 @@ export async function loadHeads(){
   }
 }
 
+export async function loadPortraits(){
+  try{
+    const response=await fetch('/portraits.json')
+    if(!response.ok) return {}
+    const data=await response.json()
+    const loader=new T.TextureLoader()
+    const entries=await Promise.all(Object.entries(data).map(async ([name,portrait])=>{
+      const map=await loader.loadAsync(portrait.texture)
+      map.colorSpace=T.SRGBColorSpace
+      map.flipY=false
+      map.anisotropy=4
+      return [name,{...portrait,map}]
+    }))
+    return Object.fromEntries(entries)
+  }catch(error){
+    console.warn('Porträtmodelle konnten nicht geladen werden.',error)
+    return {}
+  }
+}
+
+function fitPortrait(portrait,template,head,model){
+  const vertices=decode(portrait.position,Int16Array)
+  const [cut,center,width,depth]=portrait.neck
+  const neck=head.neckCut
+  const [,sourceWidth,sourceDepth]=template.neck
+  const scale=model.height*.091
+  const widthAtCollar=sourceWidth*neck.scaleX
+  const depthAtCollar=sourceDepth*neck.scaleZ
+  const coords=new Float32Array(vertices.length)
+  const indices=new Uint16Array(vertices.length/3*4)
+  const weights=new Float32Array(indices.length)
+  const blend=new Float32Array(vertices.length/3)
+  const hairMask=new Float32Array(blend.length)
+  for(let i=0;i<vertices.length;i+=3){
+    const y=vertices[i+1]*.0001-cut
+    const collar=1-T.MathUtils.smoothstep(y,.07,.38)
+    const sx=T.MathUtils.lerp(scale,widthAtCollar*1.10/width,collar)
+    const sz=T.MathUtils.lerp(scale,depthAtCollar*1.04/depth,collar)
+    coords[i]=vertices[i]*.0001*sx
+    coords[i+1]=neck.cut-.006+y*scale
+    coords[i+2]=neck.center+(vertices[i+2]*.0001-center)*sz
+    const slot=i/3*4
+    indices[slot]=neck.headIndex
+    indices[slot+1]=neck.neckIndex
+    weights[slot]=T.MathUtils.smoothstep(y,.08,.42)
+    weights[slot+1]=1-weights[slot]
+    blend[i/3]=T.MathUtils.smoothstep(y,.018,.37)
+    const sourceY=vertices[i+1]*.0001, sourceZ=vertices[i+2]*.0001
+    hairMask[i/3]=Math.max(T.MathUtils.smoothstep(sourceY,.54,.73),
+      (1-T.MathUtils.smoothstep(sourceZ,-.44,-.16))*T.MathUtils.smoothstep(sourceY,-.25,.25))
+
+  }
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.BufferAttribute(coords,3))
+  geometry.setAttribute('normal',new T.BufferAttribute(Float32Array.from(decode(portrait.normal,Int8Array),n=>n/127),3))
+  geometry.setAttribute('uv',new T.BufferAttribute(Float32Array.from(decode(portrait.uv,Uint16Array),n=>n/4095),2))
+  geometry.setAttribute('skinIndex',new T.BufferAttribute(indices,4))
+  geometry.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
+  geometry.setAttribute('portraitBlend',new T.BufferAttribute(blend,1))
+  geometry.setAttribute('hairMask',new T.BufferAttribute(hairMask,1))
+  geometry.setIndex(new T.BufferAttribute(decode(portrait.indices,Uint16Array),1))
+  return {geometry,map:portrait.map}
+}
+
+function attachPortrait(parent,portrait,tone,variant){
+  const material=new T.MeshStandardMaterial({map:portrait.map,roughness:.70})
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.neckTone={value:new T.Color(tone)}
+    shader.uniforms.patchCorrection={value:variant==='jade'?1:0}
+    const tint=variant==='amber'?[.86,.70,.60]:variant==='rose'?[.84,.77,.71]:[.80,.76,.72]
+    shader.uniforms.faceTint={value:new T.Vector3(...tint)}
+    shader.uniforms.hairTint={value:variant==='amber'?new T.Vector3(.26,.13,.087):
+      variant==='rose'?new T.Vector3(.72,.57,.45):new T.Vector3(.69,.66,.64)}
+    shader.vertexShader='attribute float portraitBlend; attribute float hairMask; varying float vPortraitBlend; varying float vHairMask;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPortraitBlend = portraitBlend; vHairMask = hairMask;')
+    shader.fragmentShader='uniform vec3 neckTone; uniform float patchCorrection; uniform vec3 faceTint; uniform vec3 hairTint; varying float vPortraitBlend; varying float vHairMask;\n'+
+      shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nvec3 portraitColor = diffuseColor.rgb; float luma = dot(portraitColor, vec3(.2126,.7152,.0722)); float chroma = max(max(portraitColor.r,portraitColor.g),portraitColor.b)-min(min(portraitColor.r,portraitColor.g),portraitColor.b); float palePatch = smoothstep(.40,.69,luma)*(1.0-smoothstep(.04,.18,chroma)); portraitColor = mix(portraitColor, neckTone, palePatch*patchCorrection*.70); diffuseColor.rgb = mix(neckTone, portraitColor * mix(faceTint, hairTint, vHairMask), vPortraitBlend);')
+  }
+  const mesh=new T.SkinnedMesh(portrait.geometry,material)
+  mesh.frustumCulled=false
+  mesh.bind(parent.skeleton,parent.bindMatrix)
+  parent.add(mesh)
+  return {eyes:[],dispose:()=>material.dispose()}
+}
+
 function fitHead(model,head,female){
   const cut=model.height-(female?.249:.255)
   const position=model.geometry.attributes.position
@@ -352,7 +437,7 @@ function attachHead(parent,head,hair){
   return {eyes:[],dispose:()=>materials.forEach(material=>material.dispose())}
 }
 
-export function prepareHumans(data,fabrics={},heads={}){
+export function prepareHumans(data,fabrics={},heads={},portraits={}){
   const catalog=Object.fromEntries(Object.entries(data).map(([id,model])=>[id,{
     ...model, geometry:meshGeometry(model), dancer:model.dancer,
     points:Object.fromEntries(model.joints.map(([name,,point])=>[name,vector(...point)]))
@@ -385,9 +470,12 @@ export function prepareHumans(data,fabrics={},heads={}){
     const female=model.dancer||variant==='guest'
     const template=heads[female?'female':'male']
     const head=template?(model.fittedHead??=fitHead(model,template,female)):null
+    const portraitName=({amber:'asian',jade:'short',rose:'european',staff:'man',guest:'european'})[variant]
+    const portraitTemplate=!firstPerson&&portraits[portraitName]
+    const portrait=head&&portraitTemplate?(model.portrait??=fitPortrait(portraitTemplate,template,head,model)):null
     const key=firstPerson?'fittedArms':'fittedBody'
     if(template?.body&&!model[key]){
-      model[key]=fitAvatarBody(template,model,decode,{female,firstPerson,neckCut:head.neckCut})
+      model[key]=fitAvatarBody(template,model,decode,{female,firstPerson,neckCut:head.neckCut,portrait:Boolean(portrait)})
       const {geometry,layers}=model[key]
       if(model.dancer) softTissueMorphs(geometry,model)
       else bodyShapeMorph(geometry,model)
@@ -484,7 +572,7 @@ export function prepareHumans(data,fabrics={},heads={}){
     }
     const setBody=value=>{if(!model.dancer) setMorph(0,value)}
     const {eyes,dispose:disposeHead}=firstPerson?{eyes:[],dispose:()=>{}}:
-      head?attachHead(mesh,head,hair):makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
+      portrait?attachPortrait(mesh,portrait,skin,variant):head?attachHead(mesh,head,hair):makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
     const {points}=model
     const arms=sideNames.map(side=>{
       const upper=joints['upperarm01.'+side], lower=joints['lowerarm01.'+side], wrist=joints['wrist.'+side]

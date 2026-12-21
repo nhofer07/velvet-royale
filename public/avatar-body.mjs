@@ -72,7 +72,7 @@ export function fitHeadPoint(vertex,template,neckCut,destination){
     neckCut.center+(vertex.z-template.neck[0])*sz)
 }
 
-export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut}){
+export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut,portrait=false}){
   const {body,cutoff}=template
   const sourceHip=body.skeleton.find(([name])=>name==='Hips')[1][1]
   const sourceChest=body.skeleton.find(([name])=>name==='Spine2')[1][1]
@@ -161,6 +161,7 @@ export function fitAvatarBody(template,model,decode,{female,firstPerson,neckCut}
     const y=triangle.reduce((sum,v)=>sum+get(v,1),0)/(3*crown)
     const z=triangle.reduce((sum,v)=>sum+get(v,2),0)/3
     if(firstPerson&&x<shoulder+.08) continue
+    if(portrait&&triangle.every(v=>get(v,1)>cutoff+.016)) continue
     let material=0
     if(y<.052) material=3
     else if(model.dancer){
