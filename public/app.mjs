@@ -600,7 +600,7 @@ function bookLounge(offer){
 }
 function paintBuffetVitals(){
   const vitals=nutritionAt(state,Date.now()+nowOffset)
-  const values={food:vitals.food,hydration:vitals.hydration,alcohol:100*alcoholLevel(state.buzz,Date.now()+nowOffset)}
+  const values={food:vitals.food,alcohol:100*alcoholLevel(state.buzz,Date.now()+nowOffset)}
   for(const [key,level] of Object.entries(values)){
     const meter=$('buffet-'+key)
     const value=Math.round(level)
@@ -623,6 +623,7 @@ function physicalHUD(){
   hud.hidden=false
   hud.dataset.game=game
   $('buffet-vitals').hidden=game!=='buffet'&&game!=='bar'
+  $('buffet-food-label').hidden=game!=='buffet'
   if(game==='buffet'||game==='bar') paintBuffetVitals()
   speaker.textContent=game==='bar'?'Barkeeper':game==='slots'?slotTitle():names[game]
   status.classList.toggle('error',Boolean(err))
@@ -765,23 +766,17 @@ function updateCountdown(){
   const label=running('roulette')?'Die Kugel rollt …':!rouletteWindow?'Tisch wird geöffnet …':phase.locked?'Setzschluss':`Setzzeit · noch ${phase.left} s`
   if(target.textContent!==label) target.textContent=label
 }
-let nextNeedsCheck=0, nextFoodNotice=0, nextDrinkNotice=0
+let nextNeedsCheck=0, nextFoodNotice=0
 function remindAboutNeeds(time){
   if(!world||!profile||document.hidden||time<nextNeedsCheck) return
   nextNeedsCheck=time+1000
   if((current==='buffet'||current==='bar')&&seat) paintBuffetVitals()
   if($('toast').textContent||dialog.open||emoteMenu.open) return
-  const {food,hydration}=nutritionAt(state,Date.now()+nowOffset)
+  const {food}=nutritionAt(state,Date.now()+nowOffset)
   if(food>25) nextFoodNotice=0
-  if(hydration>25) nextDrinkNotice=0
-  const hungry=food<=25&&current!=='buffet'&&time>=nextFoodNotice
-  const thirsty=hydration<=25&&current!=='bar'&&time>=nextDrinkNotice
-  if(!hungry&&!thirsty) return
-  if(hungry) nextFoodNotice=time+60000
-  if(thirsty) nextDrinkNotice=time+60000
-  showToast(hungry&&thirsty?'Dein Charakter hat Hunger und Durst. Geh zum Buffet und zur Bar.':
-    hungry?'Dein Charakter hat Hunger. Geh zum Buffet und iss etwas.':
-    'Dein Charakter hat Durst. Geh zur Bar und trink etwas.',6500)
+  if(food>25||current==='buffet'||time<nextFoodNotice) return
+  nextFoodNotice=time+60000
+  showToast('Dein Charakter hat Hunger. Geh zum Buffet und iss etwas.',6500)
 }
 function animate(){
   const time=now()
