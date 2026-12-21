@@ -1,12 +1,12 @@
 import * as T from '/three.module.min.js'
 import {createActorRig,gestureAt} from '/actors.mjs'
-import {prepareHumans,loadFabrics} from '/humans.mjs'
+import {prepareHumans,loadFabrics,loadHeads} from '/humans.mjs'
 import {symbols,pockets,redNumbers,roulettePose,reelStep,cardRanks,cardSuits,reelMs,wheelMs,tau,clamp,mix,seats,barLayout,loungeLayout,buffetLayout,buffetMenu,revueDancers,tableDenominations,feltFields,cardTotal,cabinetGames,cabinetStep,cabinetSymbol,defaultCabinetGame,gestureDuration,validEmote} from '/effects.mjs'
 
 const modelResponse=await fetch('/humans.json')
 if(!modelResponse.ok) throw new Error('Menschenmodelle konnten nicht geladen werden.')
-const [humanData,fabrics]=await Promise.all([modelResponse.json(),loadFabrics()])
-const makeHuman=prepareHumans(humanData,fabrics)
+const [humanData,fabrics,heads]=await Promise.all([modelResponse.json(),loadFabrics(),loadHeads()])
+const makeHuman=prepareHumans(humanData,fabrics,heads)
 
 export const stations={
   slots:{name:'Slots', x:-6.15,z:-2.3, label:2.72,color:'#f498c9'},
@@ -34,7 +34,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
   const keys=new Set(), peers=new Map(), tags=[], clock=new T.Clock()
   const clickable=[], tableActions=[]
   let ownPlayerId=null
-  let destination=null, route=[], near=null, prevNear=null, seated=null, seatBlend=0, guideSeat=null, guideExact=false
+  let destination=null, route=[], revueLook=null, near=null, prevNear=null, seated=null, seatBlend=0, guideSeat=null, guideExact=false
   let escort=null, loungeReserved=false
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
   const signal=new T.Vector3()
@@ -1013,7 +1013,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       return
     }
     if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(k)){
-      e.preventDefault();keys.add(k);destination=null;route=[];guideSeat=null
+      e.preventDefault();keys.add(k);destination=null;route=[];guideSeat=null;revueLook=null
       if(escort&&['w','a','s','d','arrowup','arrowdown'].includes(k)) escort.follow=false
     }
     if(k==='e' && (near||seated) && !e.repeat){e.preventDefault();onSeatKey(seated??near)}
@@ -1341,11 +1341,19 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         x=destination.x-o.position.x;z=destination.z-o.position.z
         if(Math.hypot(x,z)<.105){destination=route.shift()??null;x=z=0}
         else {
-          const desired=Math.atan2(x,z)
+          const desired=revueLook&&!route.length&&Math.hypot(x,z)<.8?
+            Math.atan2(revueLook.x-o.position.x,revueLook.z-o.position.z):Math.atan2(x,z)
           const turn=Math.atan2(Math.sin(desired-viewYaw),Math.cos(desired-viewYaw))
           viewYaw+=turn*Math.min(1,dt*8)
         }
       }
+    }
+    if(!destination&&revueLook){
+      const desired=Math.atan2(revueLook.x-o.position.x,revueLook.z-o.position.z)
+      const turn=Math.atan2(Math.sin(desired-viewYaw),Math.cos(desired-viewYaw))
+      viewYaw+=turn*(1-Math.exp(-dt*11))
+      viewPitch=mix(viewPitch,-.04,1-Math.exp(-dt*11))
+      if(Math.abs(turn)<.012&&Math.abs(viewPitch+.04)<.009) revueLook=null
     }
     const length=Math.hypot(x,z)
     const previousX=o.position.x, previousZ=o.position.z
@@ -1630,6 +1638,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     if(!free.length) return false
     free.sort((a,b)=>Math.abs(a[1].x-player.o.position.x)-Math.abs(b[1].x-player.o.position.x))
     const [id,spot]=(game==='buffet'&&free.find(([id])=>id==='buffet-1'))||free[0]
+    revueLook=null
     guideSeat=id;guideExact=Boolean(chair)
     near=null;prevNear=null;onNear(null)
     const {x,z}=player.o.position
@@ -1643,12 +1652,14 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     if(seated||escort) return false
     const p=player.o.position
     const approach=new T.Vector3(5.22,0,4.72)
+    revueLook=revue.position
     route=p.z<1.6?[new T.Vector3(p.x,0,1.7),new T.Vector3(5.22,0,1.7),approach]:[approach]
     destination=route.shift()
     return true
   }
   function startEscort(index){
     if(!dancers[index]||seated||escort) return false
+    revueLook=null
     const {figure,pole}=dancers[index]
     // A resumed booking starts at the entrance if the guest already reached it.
     const p=player.o.position

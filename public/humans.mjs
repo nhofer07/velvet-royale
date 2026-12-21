@@ -212,7 +212,7 @@ function basisForPalm(points,side){
 
 const skinGroups=new Set([0,5,7])
 
-function splitGeometry(model,firstPerson){
+function splitGeometry(model,firstPerson,headCut){
   const source=model.geometry
   const {skinIndex,skinWeight,position}=source.attributes
   const arms=new Set()
@@ -232,10 +232,11 @@ function splitGeometry(model,firstPerson){
     geometry.boundingSphere=source.boundingSphere.clone()
     const indices=[]
     for(const {start,count,materialIndex} of source.groups){
-      if(skinGroups.has(materialIndex)!==isSkin) continue
+      if(skinGroups.has(materialIndex)!==isSkin||headCut&&[5,7].includes(materialIndex)) continue
       const from=indices.length
       for(let i=start;i<start+count;i+=3){
         const a=source.index.getX(i), b=source.index.getX(i+1), c=source.index.getX(i+2)
+        if(headCut&&materialIndex===0&&Math.max(position.getY(a),position.getY(b),position.getY(c))>headCut) continue
         if(!firstPerson||arms.has(a)&&arms.has(b)&&arms.has(c)) indices.push(a,b,c)
       }
       if(indices.length>from) geometry.addGroup(from,indices.length-from,materialIndex)
@@ -265,7 +266,97 @@ export async function loadFabrics(){
   return Object.fromEntries(entries)
 }
 
-export function prepareHumans(data,fabrics={}){
+export async function loadHeads(){
+  try{
+    const response=await fetch('/heads.json')
+    if(!response.ok) return {}
+    const data=await response.json()
+    const loader=new T.TextureLoader()
+    const entries=await Promise.all(Object.entries(data).map(async ([name,head])=>{
+      const textures=await Promise.all(head.images.map(url=>loader.loadAsync(url)))
+      textures.forEach((texture,index)=>{
+        texture.flipY=false
+        if(index!==1&&index!==4) texture.colorSpace=T.SRGBColorSpace
+        texture.anisotropy=4
+      })
+      return [name,{...head,textures}]
+    }))
+    return Object.fromEntries(entries)
+  }catch(error){
+    console.warn('Kopfmodelle konnten nicht geladen werden.',error)
+    return {}
+  }
+}
+
+function fitHead(model,head){
+  const cut=model.height-(model.dancer?.234:.248)
+  const position=model.geometry.attributes.position
+  let halfWidth=0, back=Infinity, front=-Infinity
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i), y=position.getY(i), z=position.getZ(i)
+    if(Math.abs(y-cut)<.007&&Math.abs(x)<.078){
+      halfWidth=Math.max(halfWidth,Math.abs(x))
+      back=Math.min(back,z)
+      front=Math.max(front,z)
+    }
+  }
+  const [offset,width,depth]=head.neck
+  const neckIndex=model.joints.findIndex(([name])=>name==='neck01')
+  const headIndex=model.joints.findIndex(([name])=>name==='head')
+  const center=Number.isFinite(front+back)?(front+back)*.5:model.points.head.z-.015
+  const scaleY=(model.height-cut)/(model.dancer?.222:.244)
+  const surfaces=head.groups.map((group,index)=>{
+    const geometry=new T.BufferGeometry()
+    const vertices=decode(group.position,Int16Array)
+    const coords=new Float32Array(vertices.length)
+    const skinIndex=new Uint16Array(vertices.length/3*4)
+    const skinWeight=new Float32Array(skinIndex.length)
+    for(let i=0;i<vertices.length;i+=3){
+      const offsetY=vertices[i+1]*.0001-head.cutoff
+      const taper=Math.max(0,1-Math.max(0,offsetY)/.055)
+      const sx=1+taper*(T.MathUtils.clamp(halfWidth/width,.82,1.22)-1)
+      const sz=1+taper*(T.MathUtils.clamp((front-back)*.5/depth,.85,1.23)-1)
+      coords[i]=vertices[i]*.0001*sx
+      coords[i+1]=cut+.006+offsetY*scaleY
+      coords[i+2]=center+(vertices[i+2]*.0001-offset)*sz
+      const weight=index===0?T.MathUtils.smoothstep(offsetY,.008,.062):1
+      const boneSlot=i/3*4
+      skinIndex[boneSlot]=headIndex
+      skinIndex[boneSlot+1]=neckIndex
+      skinWeight[boneSlot]=weight
+      skinWeight[boneSlot+1]=1-weight
+    }
+    geometry.setAttribute('position',new T.BufferAttribute(coords,3))
+    geometry.setAttribute('normal',new T.BufferAttribute(Float32Array.from(decode(group.normal,Int16Array),n=>n/32767),3))
+    if(group.uv) geometry.setAttribute('uv',new T.BufferAttribute(decode(group.uv,Uint16Array),2,true))
+    geometry.setAttribute('skinIndex',new T.BufferAttribute(skinIndex,4))
+    geometry.setAttribute('skinWeight',new T.BufferAttribute(skinWeight,4))
+    geometry.setIndex(new T.BufferAttribute(decode(group.index,Uint16Array),1))
+    return {...group,geometry}
+  })
+  return {cut:cut+.017,surfaces,textures:head.textures}
+}
+
+function attachHead(parent,head,skin,hair){
+  const materials=head.surfaces.map((surface,index)=>{
+    const color=new T.Color().setRGB(...surface.color)
+    if(index===0) color.setHex(skin)
+    if(index===5) color.setHex(hair)
+    const material=new T.MeshStandardMaterial({
+      color,roughness:surface.roughness,metalness:0,
+      map:head.textures[surface.map]??null,normalMap:head.textures[surface.normalMap]??null,
+      side:surface.doubleSided?T.DoubleSide:T.FrontSide
+    })
+    const mesh=new T.SkinnedMesh(surface.geometry,material)
+    mesh.frustumCulled=false
+    mesh.bind(parent.skeleton,parent.bindMatrix)
+    parent.add(mesh)
+    return material
+  })
+  return {eyes:[],dispose:()=>materials.forEach(material=>material.dispose())}
+}
+
+export function prepareHumans(data,fabrics={},heads={}){
   const catalog=Object.fromEntries(Object.entries(data).map(([id,model])=>[id,{
     ...model, geometry:meshGeometry(model), dancer:model.dancer,
     points:Object.fromEntries(model.joints.map(([name,,point])=>[name,vector(...point)]))
@@ -295,7 +386,9 @@ export function prepareHumans(data,fabrics={}){
       new T.MeshStandardMaterial({color:hair,roughness:.57,metalness:.015,bumpMap:surfaceTexture('hair'),bumpScale:.0014,side:T.DoubleSide}),
       new T.MeshStandardMaterial({color:staff?0xb38952:0x3e354e,roughness:.52,metalness:.38})
     ]
-    const [skinGeometry,clothesGeometry]=firstPerson?(model.armGeometry??=splitGeometry(model,true)):(model.layers??=splitGeometry(model,false))
+    const template=heads[model.dancer?'female':'male']
+    const head=!firstPerson&&template?(model.fittedHead??=fitHead(model,template)):null
+    const [skinGeometry,clothesGeometry]=firstPerson?(model.armGeometry??=splitGeometry(model,true)):(model.layers??=splitGeometry(model,false,head?.cut))
     const mesh=new T.SkinnedMesh(skinGeometry,materials)
     const clothing=new T.SkinnedMesh(clothesGeometry,materials)
     // Skinned bounds computed before animation cannot describe every dance pose.
@@ -373,7 +466,8 @@ export function prepareHumans(data,fabrics={}){
       clothing.morphTargetInfluences[index]=value
     }
     const setBody=value=>{if(!model.dancer) setMorph(0,value)}
-    const {eyes,dispose:disposeHead}=firstPerson?{eyes:[],dispose:()=>{}}:makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
+    const {eyes,dispose:disposeHead}=firstPerson?{eyes:[],dispose:()=>{}}:
+      head?attachHead(mesh,head,skin,hair):makeHeadDecor(joints.head,model,index,model.dancer,hair,iris)
     const {points}=model
     const arms=sideNames.map(side=>{
       const upper=joints['upperarm01.'+side], lower=joints['lowerarm01.'+side], wrist=joints['wrist.'+side]

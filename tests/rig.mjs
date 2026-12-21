@@ -132,4 +132,22 @@ for(const name of ['clap','wave','cheer','bow','smoke']){
     }
   }
 }
+const headData=JSON.parse(await readFile(new URL('../public/heads.json',import.meta.url),'utf8'))
+for(const head of Object.values(headData)) head.textures=head.images.map(()=>new T.Texture())
+const makeUpdatedHuman=prepareHumans(models,{},headData)
+for(const name of Object.keys(models)){
+  const human=makeUpdatedHuman(0x75314c,name,0)
+  const headSurfaces=human.mesh.children.filter(child=>child.isSkinnedMesh).slice(1)
+  assert.equal(headSurfaces.length,6,name+' head materials')
+  human.joints.head.rotation.y=.35
+  human.mesh.updateMatrixWorld(true)
+  human.mesh.skeleton.update()
+  const position=new T.Vector3()
+  for(const part of headSurfaces){
+    assert.equal(part.skeleton,human.mesh.skeleton)
+    part.getVertexPosition(0,position)
+    assert.ok(position.toArray().every(Number.isFinite),name+' head pose')
+  }
+  human.dispose()
+}
 console.log('PASS: walk, turn, jump, sit/stand, stance targets and first-person gesture transforms; planted frames:',plantedFrames,'max contact error:',maxContactError.toFixed(3))

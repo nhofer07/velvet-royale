@@ -11,6 +11,7 @@ export const contentTypes={
   '/app.mjs':['app.mjs','text/javascript; charset=utf-8'],
   '/realtime.mjs':['realtime.mjs','text/javascript; charset=utf-8'],
   '/humans.mjs':['humans.mjs','text/javascript; charset=utf-8'],
+  '/heads.json':['heads.json','application/json; charset=utf-8'],
   '/humans.json':['humans.json','application/json; charset=utf-8'],
   '/fabrics/crepe_satin-nor_gl.jpg':['fabrics/crepe_satin-nor_gl.jpg','image/jpeg'],
   '/fabrics/crepe_satin-rough.jpg':['fabrics/crepe_satin-rough.jpg','image/jpeg'],
