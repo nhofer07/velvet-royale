@@ -8,6 +8,7 @@ const names={slots:'Slots',roulette:'Roulette',blackjack:'Blackjack',bar:'Velvet
 const choices=denominations
 const gameChoices=game=>game==='blackjack'||game==='roulette'?tableDenominations:choices
 const num=new Intl.NumberFormat('de-AT')
+const chipAmount=chips=>num.format(chips)+' Chips'
 const inviteCode=new URLSearchParams(location.search).get('join')?.trim().toUpperCase() ?? ''
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const initial={chips:1000,rounds:0,wins:0,resets:0,hand:null,pending:null,last:null}
@@ -311,7 +312,7 @@ function setSeat(id){
     if(cabinetGames[cabinetGame]?.dedicated) cabinetGame=defaultCabinetGame
     cabinetMode='game';updateCabinet()
   }else if(id==='slots-3'){
-    cabinetMode='game'
+    cabinetMode='game';updateCabinet()
   }
   if(seats[id]?.game==='blackjack'){
     updateBlackjackView()
@@ -400,7 +401,7 @@ function drawPeople(){
 }
 function canReset(){
   return state.chips<10&&!state.hand&&!state.pending&&!state.pendingSlot&&!state.blackjackRoom
-    &&!state.freeVault?.remaining&&!state.cloverFeature?.remaining&&!running('slots')&&!running('roulette')
+    &&!state.freeVault?.remaining&&!state.freeFairy?.remaining&&!state.cloverFeature?.respins&&!state.cloverFeature?.remaining&&!running('slots')&&!running('roulette')
 }
 function resetButton(){
   return canReset()?'<button class="gold-button reset-button" data-action="reset">Neustart mit 1.000 Chips</button>':''
@@ -420,7 +421,7 @@ function drawGame(){
   const animating=running(game)
   const locked=game==='roulette'?!canWager():Boolean(hand||state.pending||state.pendingSlot||animating)
   const chips=gameChoices(game).map(b=>`<button class="chip-choice" data-action="bet" data-focus="b${b}" value="${b}" aria-pressed="${b===bet}" ${locked||state.chips<b?'disabled':''}>${b}</button>`).join('')
-  const bonusTotal=result?.freeTotal!=null?` · Freispiel-Serie: ${num.format(result.freeTotal)} Chips`:result?.featureComplete?` · Kleeblatt-Feature: ${num.format(result.featureTotal)} Chips`:''
+  const bonusTotal=result?.freeTotal!=null?` · Freispiel-Serie: ${num.format(result.freeTotal)} Chips`:result?.featureComplete?` · Lock & Win: ${chipAmount(result.featureTotal)}`:''
   const resultHtml=result&&!animating&&!(game==='blackjack'&&hand)&&!(game==='roulette'&&state.pending)?`<div class="result${result.net>0?' gain':''}" role="status">${game==='roulette'?payoutText(result):resultText(result)}${bonusTotal}</div>`:''
   const switchHint=hand && game!=='blackjack' && game!=='bar'?'<p class="rules">Deine Blackjack-Hand wartet am Blackjack-Tisch.</p>':''
   const rouletteHint=state.pending && game!=='roulette' && game!=='bar'?'<p class="rules">Dein Roulette-Einsatz wartet auf die Kugel.</p>':''
@@ -631,16 +632,7 @@ function physicalHUD(){
   const hud=$('station-hud'), speaker=$('station-speaker'), status=$('station-text'), actions=$('station-actions')
   hud.hidden=false
   hud.dataset.game=game
-  const cloverBoard=$('clover-board')
   const cloverResult=seat==='slots-3'&&result?.variant==='clover'?result:null
-  cloverBoard.hidden=!cloverResult?.grid
-  if(cloverResult?.grid){
-    const winning=new Set(cloverResult.wins.flatMap(win=>win.cells))
-    cloverBoard.innerHTML=cloverResult.grid.flatMap((row,y)=>row.map((symbol,x)=>{
-      const index=y*5+x
-      return `<span class="${winning.has(index)?'winning':''}">${esc(symbol)}</span>`
-    })).join('')
-  }
   $('buffet-vitals').hidden=game!=='buffet'&&game!=='bar'
   $('buffet-food-label').hidden=game!=='buffet'
   if(game==='buffet'||game==='bar') paintBuffetVitals()
@@ -648,8 +640,8 @@ function physicalHUD(){
   status.classList.toggle('error',Boolean(err))
   const bonus=$('slot-bonus')
   const free=displayFreeSpins()
-  const award=!busyRoll&&result?.variant==='vault'?result.awarded??0:0
-  bonus.hidden=game!=='slots'||seat!=='slots-2'||cabinetGame!=='vault'||cabinetMode!=='game'||!(free||award)
+  const award=!busyRoll&&result?.variant===cabinetGame?result.awarded??0:0
+  bonus.hidden=game!=='slots'||seat!=='slots-2'||!(cabinetGame==='vault'||cabinetGame==='fairy')||cabinetMode!=='game'||!(free||award)
   if(!bonus.hidden){
     const label=busyRoll?'Freispiel läuft':award?`+${award} Freispiele gewonnen`:'Freispiele verfügbar'
     if($('slot-bonus-count').textContent!==String(free)) $('slot-bonus-count').textContent=free
@@ -679,19 +671,25 @@ function physicalHUD(){
     if(seat==='slots-2'){
       const spec=cabinetGames[cabinetGame]
       const own=result?.variant===cabinetGame?result:null
+      const lineWinCount=own?.wins?.filter(win=>win.line!=null).length??0
       if(cabinetMode==='menu') text='Wähle ein Spiel auf dem Bildschirm des Automaten.'
       else if(cabinetMode==='info') text='INFO schließt die Gewinntabelle.'
       else if(busyRoll) text='Die Walzen drehen …'
-      else text=own?`${payoutText(own)}${own.awarded?' · '+own.awarded+' Freispiele gewonnen':''}${own.freeTotal!=null?' · Freispiele gesamt: '+num.format(own.freeTotal)+' Chips':''}`:`${spec.label} · SPIELE wechselt den Slot`
+      else text=own?`${payoutText(own)}${own.free?' · Freispiel (Grundwette '+num.format(own.bet)+' Chips)':own.bet!=null?' · Einsatz '+num.format(own.bet)+' Chips':''}${lineWinCount?` · ${lineWinCount} Gewinnlinien`:''}${own.wins?.some(win=>win.expandedSymbol)?` · Bonussymbol ${own.freeSymbol} zahlt`:''}${own.awarded?' · '+own.awarded+' Freispiele gewonnen':''}${own.freeTotal!=null?' · Freispiele gesamt: '+num.format(own.freeTotal)+' Chips':''}`:`${spec.label} · SPIELE wechselt den Slot`
     }else if(seat==='slots-3'){
       const own=cloverResult
       const feature=state.cloverFeature
-      if(busyRoll) text='Die Kleeblatt-Walzen drehen …'
-      else if(feature) text=`Kleeblatt-Feature · ${feature.remaining} Spins · ${num.format(feature.payout+(feature.linesWon??0))} Chips gesammelt`
-      else if(own?.featureComplete) text=`Feature beendet · ${num.format(own.featureTotal)} Chips gewonnen`
-      else if(own?.featureStarted) text='Kleeblatt-Feature gestartet · 5 Bonus-Spins'
-      else text=own?payoutText(own):'4 oder mehr Kleeblätter starten das Feature.'
-      buttons=choices.map(b=>`<button data-station="bet" value="${b}" aria-pressed="${bet===b}" ${busyRoll||feature||state.chips<b?'disabled':''}>${b}</button>`).join('')
+      if(busyRoll) text='Der Kleeblatt-Bildschirm dreht …'
+      else if(feature?.respins!=null){
+        const held=Object.values(feature.values??{}).reduce((sum,value)=>sum+value,0)
+        text=`Lock & Win · ${Object.keys(feature.values??{}).length} Wert-Kleeblätter · ${feature.respins} Respins · ${chipAmount(held)} gesammelt${feature.grandAwarded?' · GRAND erreicht':''}`
+      }else if(feature) text=`Altes Bonusspiel · ${feature.remaining} Freispiele · ${num.format(feature.payout+(feature.linesWon??0))} Chips gesammelt`
+      else if(own?.featureComplete) text=`Lock & Win beendet · ${chipAmount(own.featureTotal)} gewonnen${own.fullBoard?' · Summe verdoppelt':''}${own.grandWon?' · GRAND JACKPOT':''}`
+      else if(own?.featureStarted) text=`Lock & Win gestartet · 3 Respins · ${own.lockedCount} Wert-Kleeblätter${own.grandAwarded?' · GRAND erreicht':''}`
+      else if(own?.grandWon) text=`GRAND JACKPOT · ${chipAmount(own.payout)} gewonnen`
+      else text=own?payoutText(own):'5 oder mehr Kleeblätter starten Lock & Win.'
+      buttons=`<button data-station="clover-info" aria-pressed="${cabinetMode==='info'}">${cabinetMode==='info'?'SPIEL':'INFO'}</button>`+
+        choices.map(b=>`<button data-station="bet" value="${b}" aria-pressed="${bet===b}" ${busyRoll||feature||state.chips<b?'disabled':''}>${b}</button>`).join('')
     }else{
       const own=result&&!result.variant?result:null
       text=busyRoll?'Die Walzen drehen …':own?payoutText(own):'Klick auf den Hebel, um zu spielen.'
@@ -728,6 +726,7 @@ $('station-actions').addEventListener('click',e=>{
   else if(action==='bet') selectChip(+button.value)
   else if(action==='undo') queueRoulette(null)
   else if(action==='reset') play(current,'reset')
+  else if(action==='clover-info') cabinetControl('help')
 })
 function availableTableFunds(game){
   return Math.max(0,game==='roulette'?rouletteBalance():state.chips-
@@ -738,15 +737,17 @@ function selectChip(value){
   bet=value;world?.setChip(value);err='';info=''
   paint()
 }
-const freeSpins=()=>seat==='slots-2'&&cabinetGame==='vault'?state.freeVault?.remaining??0:
-  seat==='slots-3'?state.cloverFeature?.remaining??0:0
-const displayFreeSpins=()=>running('slots')&&slotsView?.variant==='vault'?slotsView.freeBefore:freeSpins()
+const cabinetBonus=()=>cabinetGame==='fairy'?state.freeFairy:state.freeVault
+const freeSpins=()=>seat==='slots-2'&&(cabinetGame==='vault'||cabinetGame==='fairy')?cabinetBonus()?.remaining??0:
+  seat==='slots-3'?state.cloverFeature?.respins??state.cloverFeature?.remaining??0:0
+const displayFreeSpins=()=>running('slots')&&slotsView?.variant===cabinetGame&&seat==='slots-2'?slotsView.freeBefore:freeSpins()
 const slotTitle=()=>seat==='slots-3'?'Kleeblatt-Labor':
   seat==='slots-2'?cabinetMode==='menu'?'Spielauswahl':cabinetGames[cabinetGame].title:'Royale Slots'
 function updateCabinet(){
   const result=state.last?.game==='slots'?state.last:null
-  world?.setCabinet(cabinetGame,cabinetMode,result)
-  world?.setCabinetBet(bet,displayFreeSpins(),state.freeVault)
+  const activeCabinet=seat==='slots-3'?'clover':cabinetGame
+  world?.setCabinet(activeCabinet,cabinetMode,result)
+  world?.setCabinetBet(bet,displayFreeSpins(),seat==='slots-3'?state.cloverFeature:cabinetBonus(),activeCabinet)
 }
 function cabinetControl(action){
   if(busy||running('slots')) return
@@ -783,7 +784,8 @@ function paint(){
       world?.setChip(bet)
     }
     if(world&&seat){
-      if(seat==='slots-2') world.setCabinetBet(bet,displayFreeSpins(),state.freeVault)
+      if(seat==='slots-2'||seat==='slots-3')
+        world.setCabinetBet(bet,displayFreeSpins(),seat==='slots-3'?state.cloverFeature:cabinetBonus(),seat==='slots-3'?'clover':cabinetGame)
       physicalHUD()
     }else drawGame()
   }

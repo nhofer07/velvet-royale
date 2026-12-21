@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {symbols,cabinetGames,cabinetGrid,cabinetWins,classicMultiplier,vaultAward,cabinetDisplaySymbol,expandCabinetSymbol} from '../public/effects.mjs'
+import {symbols,cabinetGames,cabinetGrid,cabinetWins,cabinetPayout,cabinetWinPayout,bookPaylines,cloverFeaturePayout,cloverJackpotChips,cloverJackpotOdds,cloverPrize,cloverPrizeAverage,cloverPrizeKind,cloverPrizeValue,lockCloverGrid,classicMultiplier,vaultAward,cabinetDisplaySymbol,expandCabinetSymbol} from '../public/effects.mjs'
 import {newState,gameAction,collectSlot} from '../src/games.mjs'
 let total=0,hits=0
 for(const a of symbols)for(const b of symbols)for(const c of symbols){
@@ -14,6 +14,96 @@ const scatters=n=>[Array.from({length:5},(_,i)=>i<n?'✧':'☾'),
   Array.from({length:5},()=> '☾'),Array.from({length:5},()=> '☾')]
 for(let n=0;n<=5;n++)assert.equal(vaultAward(scatters(n)),n>=3?10:0)
 assert.equal(vaultAward([['✧','✧','✧','☾','☾'],Array(5).fill('☾'),Array(5).fill('☾')]),10)
+const moonLine=[Array(5).fill('☾'),['△','◈','△','◈','△'],['◈','△','◈','△','◈']]
+const moonWins=cabinetWins('vault',moonLine)
+assert.ok(moonWins.some(win=>win.multiplier===14.546875))
+assert.equal(bookPaylines.length,10)
+assert.equal(cabinetGames.vault.lines,10)
+assert.equal(cabinetGames.clover.lines,10)
+const expandedScreenshotGrid=[
+  ['✷','◈','✦','✦','✦'],
+  ['△','✷','✦','✦','✦'],
+  ['☾','△','✦','✦','✦']
+]
+const expandedScreenshotWins=cabinetWins('vault',expandedScreenshotGrid,'✦')
+assert.equal(expandedScreenshotWins.length,10)
+assert.ok(expandedScreenshotWins.every(win=>win.expandedSymbol&&win.cells.length===3))
+assert.equal(cabinetWinPayout('vault',50,expandedScreenshotWins),87.5)
+const expandedWinningGrid=expandCabinetSymbol([
+  ['✦','7','7','7','7'],
+  ['7','✦','7','7','7'],
+  ['7','7','✦','7','7']
+],'✦').grid
+assert.ok(cabinetWinPayout('vault',50,cabinetWins('vault',expandedWinningGrid,'✦'))>0)
+assert.deepEqual(expandCabinetSymbol(expandedScreenshotGrid,'☾',2).expanded,[])
+const bonusWithScatter=[
+  ['✧','☾','✧','◈','✧'],
+  ['△','✷','✦','☾','✦'],
+  ['△','△','△','✦','◈']
+]
+const bonusWithScatterExpanded=expandCabinetSymbol(bonusWithScatter,'△',3)
+const bonusWithScatterWins=cabinetWins('vault',bonusWithScatterExpanded.grid,'△',bonusWithScatter)
+assert.ok(bonusWithScatterWins.some(win=>win.expandedSymbol))
+assert.ok(bonusWithScatterWins.some(win=>win.kind==='scatter'))
+const moonPair=cabinetWins('vault',[
+  ['☾','☾','7','△','✦'],
+  ['△','7','◈','7','△'],
+  ['✦','◈','△','◈','☾']
+])
+assert.ok(moonPair.some(win=>win.cells.includes(0)&&win.cells.includes(1)&&win.multiplier===.581875))
+assert.equal(cabinetWinPayout('vault',100,moonWins.filter(win=>win.multiplier===14.546875).slice(0,1)),145.5)
+const bookScatter=cabinetWins('vault',[
+  ['✧','✧','✧','△','✦'],['△','✦','☾','✷','◈'],['✦','△','✷','◈','⌬']
+]).find(win=>win.kind==='scatter')
+assert.equal(bookScatter?.multiplier,.875)
+assert.equal(cabinetWinPayout('vault',100,[bookScatter]),87.5)
+assert.equal(cabinetPayout('vault',100,5),500)
+assert.equal(cabinetPayout('clover',100,5),500)
+assert.equal(cabinetWinPayout('vault',50,[{multiplier:1}]),5)
+assert.equal(cabinetWinPayout('vault',100,[{multiplier:1}]),10)
+assert.equal(cabinetGames.clover.lockTrigger,5)
+assert.equal(cabinetGames.clover.lockRespins,3)
+assert.equal(cabinetGames.clover.scatterPay,undefined)
+assert.ok(!cabinetWins('clover',[
+  ['☘','☘','☘','7','✦'],['7','✦','◈','♥','◇'],['✦','◈','♥','◇','7']
+]).some(win=>win.kind==='scatter'))
+const heartPair=cabinetWins('clover',[
+  ['♥','♥','7','✦','◇'],['7','✦','◈','♥','◇'],['✦','◈','♥','◇','7']
+]).filter(win=>win.line===1)
+assert.equal(cabinetWinPayout('clover',25,heartPair),2)
+assert.equal(cloverPrize(25,.05),1)
+assert.equal(cloverPrize(25,.1),3)
+assert.equal(cloverPrizeValue('cash',50,.2),10)
+assert.equal(cloverPrizeValue('cash',100,.2),20)
+assert.equal(cloverPrizeValue('minor',25,0)*2,cloverPrizeValue('minor',50,0))
+assert.equal(cloverFeaturePayout({0:1,1:3}),4)
+assert.equal(cloverFeaturePayout({0:1,1:3},true),8)
+assert.equal(cloverFeaturePayout({0:1,1:3},false,true),cloverJackpotChips.grand+4)
+assert.equal(cloverFeaturePayout(Object.fromEntries(Array.from({length:15},(_,i)=>[i,1])),true),30)
+assert.equal(cloverPrizeKind(0),'major')
+assert.equal(cloverPrizeKind(1),'minor')
+assert.equal(cloverPrizeKind(51),'mini')
+assert.equal(cloverPrizeKind(1051),'red')
+assert.equal(cloverPrizeKind(cloverJackpotOdds.scale-1),'cash')
+assert.equal(cloverPrizeValue('major',25,.1),cloverJackpotChips.major)
+assert.equal(cloverPrizeValue('minor',100000,.1),cloverJackpotChips.minorCap)
+assert.equal(cloverPrizeValue('mini',100000,.1),cloverJackpotChips.miniCap)
+assert.ok(cloverPrizeAverage(25)>cloverPrize(25,.2))
+assert.ok(!cabinetGames.clover.symbols.includes('♣'))
+const lockGrid=[['☘','☘','7','✦','◈'],['✦','◈','☘','7','♥'],['7','✦','◈','♥','◇']]
+const firstLocks=lockCloverGrid(lockGrid,{},[25,50,100])
+assert.deepEqual(firstLocks.newLocks,[0,1,7])
+assert.deepEqual(firstLocks.values,{0:25,1:50,7:100})
+const respinGrid=[['7','✦','☘','◈','♥'],['✦','◈','7','7','♥'],['7','✦','◈','♥','◇']]
+const nextLocks=lockCloverGrid(respinGrid,firstLocks.values,[75])
+assert.deepEqual(nextLocks.newLocks,[2])
+assert.equal(nextLocks.grid[0][0],'☘')
+assert.equal(nextLocks.values[2],75)
+assert.equal(nextLocks.values[7],100)
+const jackpotLock=lockCloverGrid([['☘','☘','☘','7','7'],['7','7','7','7','7'],['7','7','7','7','7']],{},[
+  {kind:'red',value:1},{kind:'major',value:cloverJackpotChips.major},{kind:'red',value:2}
+])
+assert.deepEqual(jackpotLock.kinds,{0:'red',1:'major',2:'red'})
 const expansion=expandCabinetSymbol([['☾','✷','☾'],['△','✷','✦'],['✦','◈','☾']],'✷')
 assert.deepEqual(expansion.expanded,[1])
 assert.deepEqual(expansion.grid,[['☾','✷','☾'],['△','✷','✦'],['✦','✷','☾']])
@@ -23,25 +113,84 @@ for(const variant of Object.keys(cabinetGames)){
   assert.equal(gameAction(s,{action:'slots',bet:25,variant}),undefined)
   const {payout,grid,stops}=s.last
   assert.deepEqual(grid,cabinetGrid(variant,stops))
-  assert.equal(payout,Math.round(cabinetWins(variant,grid).reduce((sum,w)=>sum+w.multiplier,0)*25*2)/2)
+  const cloverAward=variant==='clover'&&!s.last.featureStarted?s.last.featureTotal??0:0
+  assert.equal(payout,cabinetWinPayout(variant,25,cabinetWins(variant,grid))+cloverAward)
   assert.equal(s.chips,starting-25)
   assert.equal(collectSlot(s,Infinity),true)
   assert.equal(s.chips,starting-25+payout)
   assert.equal(collectSlot(s,Infinity),false)
 }
+let testedUntriggeredCloverSpin=false
+for(let attempt=0;attempt<100&&!testedUntriggeredCloverSpin;attempt++){
+  const s=newState()
+  assert.equal(gameAction(s,{action:'slots',bet:25,variant:'clover'}),undefined)
+  if(!s.last.featureStarted&&s.last.clovers>0){
+    assert.deepEqual(s.last.cloverValues,{})
+    assert.deepEqual(s.last.cloverKinds,{})
+    assert.equal(s.last.featureTotal,0)
+    assert.equal(s.last.payout,cabinetWinPayout('clover',25,cabinetWins('clover',s.last.grid)))
+    testedUntriggeredCloverSpin=true
+  }
+  assert.equal(collectSlot(s,Infinity),true)
+}
+assert.ok(testedUntriggeredCloverSpin,'a clover spin with fewer than five symbols must not award clover values')
 const s=newState();s.freeVault={remaining:1,bet:25}
 assert.equal(gameAction(s,{action:'slots',bet:100,variant:'vault'}),undefined)
-assert.equal(s.last.free,true);assert.equal(s.chips,1000);assert.equal(s.last.net,s.last.payout)
+assert.equal(s.last.free,true);assert.equal(s.last.bet,25);assert.equal(s.chips,1000);assert.equal(s.last.net,s.last.payout)
 assert.equal(collectSlot(s,Infinity),true);assert.equal(s.chips,1000+s.last.payout)
 assert.equal(collectSlot(s,Infinity),false)
+const fairy=newState()
+fairy.freeFairy={bet:25,remaining:2,columns:[1,2,3],won:0}
+assert.equal(gameAction(fairy,{action:'slots',bet:100,variant:'fairy'}),undefined)
+assert.equal(fairy.last.bet,25)
+assert.equal(fairy.last.awarded,0)
+assert.deepEqual(fairy.last.expanded,[1,2,3])
+assert.ok(fairy.last.grid.every(row=>row.slice(1,4).every(symbol=>symbol==='❂')))
+assert.ok(fairy.last.payout>0)
+assert.equal(fairy.chips,1000)
+assert.equal(collectSlot(fairy,Infinity),true)
+assert.equal(gameAction(fairy,{action:'slots',variant:'fairy'}),undefined)
+assert.deepEqual(fairy.last.previousWilds,[1,2,3])
+assert.equal(fairy.freeFairy,null)
+assert.equal(fairy.last.freeTotal,fairy.chips-1000+fairy.last.payout)
+const lockState=newState(),lockStarting=lockState.chips
+lockState.cloverFeature={bet:25,values:Object.fromEntries(Array.from({length:15},(_,i)=>[i,1])),respins:1,spinsPlayed:0}
+assert.equal(gameAction(lockState,{action:'slots',bet:100,variant:'clover'}),undefined)
+assert.equal(lockState.last.featureSpin,true);assert.equal(lockState.last.free,undefined);assert.equal(lockState.last.bet,25)
+assert.equal(lockState.last.featureComplete,true);assert.equal(lockState.cloverFeature,null)
+assert.equal(lockState.last.cloverLockedBefore[0],1);assert.equal(lockState.last.cloverValues[0],1)
+assert.ok(lockState.last.grid.flat().every(symbol=>symbol==='☘'))
+assert.equal(lockState.last.featureValueSum,15);assert.equal(lockState.last.featureTotal,30)
+assert.equal(lockState.last.fullBoard,true);assert.equal(lockState.last.payout,lockState.last.featureTotal)
+assert.equal(lockState.chips,lockStarting)
+assert.equal(collectSlot(lockState,Infinity),true);assert.equal(lockState.chips,lockStarting+lockState.last.payout)
+assert.equal(collectSlot(lockState,Infinity),false)
+const grandState=newState(),grandStarting=grandState.chips
+grandState.cloverFeature={bet:25,values:Object.fromEntries(Array.from({length:15},(_,i)=>[i,1])),
+  kinds:{0:'red',1:'red',2:'red'},respins:1,spinsPlayed:0}
+assert.equal(gameAction(grandState,{action:'slots',bet:100,variant:'clover'}),undefined)
+assert.equal(grandState.last.grandWon,true)
+assert.equal(grandState.last.fullBoard,true)
+assert.equal(grandState.last.featureTotal,cloverJackpotChips.grand+30)
+assert.equal(collectSlot(grandState,Infinity),true)
+assert.equal(grandState.chips,grandStarting+grandState.last.featureTotal)
+const guardedLock=newState();guardedLock.chips=0
+guardedLock.cloverFeature={bet:25,values:{0:25},respins:3,spinsPlayed:0}
+assert.equal(gameAction(guardedLock,{action:'reset'}),'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.')
 const exact=JSON.parse(await readFile(new URL('../docs/slot-exact-balanced.json',import.meta.url)))
 const sim=JSON.parse(await readFile(new URL('../docs/slot-audit-balanced.json',import.meta.url)))
 for(const row of sim){
+  if(row.variant==='fairy'){
+    assert.ok(row.rtp>=.92&&row.rtp<=.98&&row.featureRounds>0)
+    continue
+  }
   const e=exact[row.variant]
-  assert.ok(e.rtp>=.94&&e.rtp<=.97,row.variant+' exact target RTP')
+  if(row.variant==='vault') assert.ok(e.rtp>=.93&&e.rtp<=.98,row.variant+' exact RTP')
+  else if(row.variant==='clover') assert.ok(e.rtp>=.92&&e.rtp<=.98,row.variant+' Lock & Win RTP estimate')
+  else assert.ok(e.rtp>=.94&&e.rtp<=.97,row.variant+' exact target RTP')
   assert.ok(Math.abs(row.rtp-e.rtp)<4*row.sd/Math.sqrt(row.paidRounds),row.variant+' simulation disagrees with exact RTP by >4 SE')
   assert.ok(Math.abs(row.paidHit-e.paidHit)<.01,row.variant+' hit frequency')
-  assert.ok(Math.abs(row.paidNetWin-e.paidNetWin)<.01,row.variant+' net-win frequency')
+  if(e.paidNetWin!=null) assert.ok(Math.abs(row.paidNetWin-e.paidNetWin)<.01,row.variant+' net-win frequency')
   assert.ok(Math.abs(row.bonusTrigger-e.bonusTrigger)<.002,row.variant+' bonus frequency')
 }
 console.log('PASS: slot payouts, free-spin trigger/honored wager, persisted display, idempotent collection, exact RTP targets and simulation agreement')

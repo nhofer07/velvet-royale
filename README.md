@@ -4,7 +4,11 @@ Begehbares First-Person-Casino mit virtuellen Chips. Spiele gemeinsam Blackjack 
 
 [Aktuelle Spielversion öffnen](https://velvet-royale-casino.amber-cat-8288.chatgpt.site/)
 
-Der Sternengruft-Automat bietet zehn Freispiele mit einem expandierenden Symbol. Ein eigener Kleeblatt-Automat hat ein separates Bonusspiel. Die Mechaniken orientieren sich lose an den veröffentlichten Regeln zu [Book of Ra Deluxe](https://bestslots.uk.com/slots/book-of-ra-deluxe/) und [Clover Cash Reel Attraction](https://www.winwin.at/spielen/spielbibliothek/clover-cash-reel-attraction), sind hier aber eigenständig umgesetzt.
+Sternengruft und Kleeblatt-Labor nutzen beide zehn Linien auf dem 5×3-Feld; im INFO-Bildschirm sind die Linien, Auszahlungsstufen und Scatter-Regeln eingezeichnet. Hohe Symbole zahlen ab zwei passenden Symbolen von links, niedrigere Symbole ab drei. Der Spin-Einsatz wird auf die zehn Linien verteilt. Sternengruft bietet zehn Freispiele mit einem zufällig gewählten Bonussymbol. Das Symbol füllt jede Walze, auf der es erscheint, und kann auf aktiven Gewinnlinien an beliebiger Position zahlen. Pro Linie zählt nur der höchste Liniengewinn; Scatter-Gewinne kommen dazu. Freispiele verwenden Einsatz und Linien des auslösenden Spiels und können erneut ausgelöst werden. Siehe die [Book-of-Ra-Deluxe-Regeln](https://www.winwin.at/spielen/spielbibliothek/book-of-ra-deluxe).
+
+Der separate Kleeblatt-Labor-Automat spielt mit virtuellen Chips. Fünf oder mehr Kleeblätter starten Lock & Win mit drei Respins. Jedes neue Kleeblatt setzt den Zähler zurück. Die gesammelten Chipwerte werden am Ende gutgeschrieben und bei 15 belegten Feldern verdoppelt. Unter fünf Kleeblättern zahlen nur reguläre Gewinnlinien aus. Zwei Herzen auf einer Gewinnlinie bringen 0,8 × Linieneinsatz. Die Jackpot-Grenzen, Wahrscheinlichkeiten und normalen Kleeblattwerte sind eigene Spielwerte. Reguläre Werte sowie Mini und Minor steigen mit dem auslösenden Einsatz bis zu den jeweiligen Grenzen. Die öffentlichen [Clover-Cash-Regeln](https://www.winwin.at/clover-cash) beschreiben die Referenzmechanik.
+
+Fairy House ist über **SPIELE** am Sternengruft-Automaten erreichbar. Drei Blüten lösen acht Freispiele aus. Wilds auf den drei mittleren Walzen dehnen sich während der Freispiele auf die ganze Walze aus und bleiben dort bis zum letzten Freispiel. Die Regeln von [Fairy Fortunes bei WINWIN](https://www.winwin.at/spielen/spielbibliothek/fairy-fortunes) waren die Referenz für die haftenden Wilds. Fairy House verwendet eigene Symbole, Chipwerte und Freispiele.
 
 ## Lokal starten
 

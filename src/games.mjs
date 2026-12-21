@@ -1,6 +1,6 @@
-import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,classicMultiplier,vaultAward,expandCabinetSymbol,wheelMs,reelMs} from '../public/effects.mjs'
+import {drinks,buffetMenu,nutritionAt,loungeOffers,revueDancers,barCutoff,barServiceStopped,barRefusal,roundMs,denominations,blackjackDenominations,tableDenominations,feltFields,rouletteMultiplier,cabinetGames,cabinetGrid,cabinetWins,cabinetWinPayout,cloverFeaturePayout,cloverJackpotOdds,cloverPrizeKind,cloverPrizeValue,lockCloverGrid,cloverValueMultipliers,classicMultiplier,vaultAward,expandCabinetSymbol,wheelMs,reelMs} from '../public/effects.mjs'
 
-export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, pendingSlot:null, freeVault:null, cloverFeature:null, last:null, nutrition:nutritionAt({})})
+export const newState = () => ({chips:1000, rounds:0, wins:0, resets:0, hand:null, pending:null, pendingSlot:null, freeVault:null, freeFairy:null, cloverFeature:null, last:null, nutrition:nutritionAt({})})
 export const reds = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36])
 export { roundMs }
 export const roundNumber = () => Math.floor(Date.now()/roundMs)
@@ -156,7 +156,7 @@ export function gameAction(s, data, room) {
     return serveDrink(s,Object.hasOwn(drinks,choice)?drinks[choice]:null,choice)
   }
   if(action==='reset') {
-    if(s.chips>=10 || s.hand || s.pending || s.blackjackRoom || s.pendingSlot || s.freeVault?.remaining || s.cloverFeature?.remaining) return 'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.'
+    if(s.chips>=10 || s.hand || s.pending || s.blackjackRoom || s.pendingSlot || s.freeVault?.remaining || s.freeFairy?.remaining || s.cloverFeature?.respins || s.cloverFeature?.remaining) return 'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.'
     s.chips=1000
     s.resets++
     s.last=null
@@ -198,13 +198,16 @@ export function gameAction(s, data, room) {
   if(action==='slots'&&data.variant!==undefined){
     const variant=data.variant
     if(!Object.hasOwn(cabinetGames,variant)) return 'Dieses Spiel gibt es am Automaten nicht.'
-    const bonus=variant==='vault'?s.freeVault:variant==='clover'?s.cloverFeature:null
-    const free=Boolean(bonus?.remaining>0)
+    if(variant==='clover'&&s.cloverFeature&&!Number.isInteger(s.cloverFeature.respins)) s.cloverFeature=null
+    const bonus=variant==='vault'?s.freeVault:variant==='fairy'?s.freeFairy:variant==='clover'?s.cloverFeature:null
+    const free=variant==='vault'||variant==='fairy'?Boolean(bonus?.remaining>0):
+      variant==='clover'?Boolean((s.cloverFeature?.respins??s.cloverFeature?.remaining)>0):false
     const stake=free?bonus.bet:bet
     if(!denominations.includes(stake)||!free&&stake>s.chips) return 'Dieser Einsatz ist nicht verfügbar.'
     if(!free) s.chips-=stake
     const stops=Array.from({length:5},()=>random(cabinetGames[variant].symbols.length))
-    let grid=cabinetGrid(variant,stops)
+    const baseGrid=cabinetGrid(variant,stops)
+    let grid=baseGrid
     const clovers=variant==='clover'?grid.flat().filter(symbol=>symbol==='☘').length:0
     const awarded=variant==='vault'?vaultAward(grid):0
     let freeSymbol,expanded=[]
@@ -212,13 +215,67 @@ export function gameAction(s, data, room) {
       const options=[...new Set(cabinetGames.vault.symbols.filter(symbol=>symbol!=='✧'))]
       freeSymbol=bonus.symbol??options[random(options.length)]
       bonus.symbol=freeSymbol
-      const expandedGrid=expandCabinetSymbol(grid,freeSymbol)
+      const expandedGrid=expandCabinetSymbol(grid,freeSymbol,cabinetGames.vault.topSymbols.includes(freeSymbol)?2:3)
       grid=expandedGrid.grid
       expanded=expandedGrid.expanded
     }
-    const wins=cabinetWins(variant,grid)
-    const multiplier=wins.reduce((total,win)=>total+win.multiplier,0)
-    const linePayout=Math.round(stake*multiplier*2)/2
+    if(variant==='fairy'){
+      const spec=cabinetGames.fairy
+      const previousWilds=free?bonus.columns??[]:[]
+      if(free){
+        expanded=grid[0].flatMap((_,column)=>previousWilds.includes(column)||grid.some(row=>row[column]===spec.wild)?[column]:[])
+        grid=grid.map(row=>row.map((symbol,column)=>expanded.includes(column)?spec.wild:symbol))
+      }
+      const wins=cabinetWins(variant,grid)
+      const payout=cabinetWinPayout(variant,stake,wins)
+      const awarded=!free&&baseGrid.flat().filter(symbol=>symbol===spec.scatter).length>=3?spec.freeGames:0
+      let freeTotal=null
+      if(free){
+        bonus.columns=expanded
+        bonus.won=(bonus.won??0)+payout
+        if(--bonus.remaining===0){
+          freeTotal=bonus.won
+          s.freeFairy=null
+        }
+      }else if(awarded){
+        s.freeFairy={bet:stake,remaining:awarded,columns:[],won:0}
+      }
+      finishSlots(s,free?0:stake,payout,{variant,stops,grid,reels:grid[1],wins,bet:stake,free,awarded,
+        expanded,previousWilds,freeSpinsRemaining:s.freeFairy?.remaining??0,freeTotal})
+      return
+    }
+    if(variant==='clover'&&free&&Number.isInteger(bonus.respins)){
+      const previousValues=bonus.values??{}
+      const previousKinds=bonus.kinds??{}
+      const newCount=grid.flat().filter((symbol,index)=>symbol==='☘'&&!Object.hasOwn(previousValues,index)).length
+      const prizes=Array.from({length:newCount},()=>{
+        const kind=cloverPrizeKind(random(cloverJackpotOdds.scale))
+        return {kind,value:cloverPrizeValue(kind,stake,cloverValueMultipliers[random(cloverValueMultipliers.length)])}
+      })
+      const locked=lockCloverGrid(grid,previousValues,prizes,previousKinds)
+      bonus.values=locked.values
+      bonus.kinds=locked.kinds
+      bonus.spinsPlayed++
+      bonus.respins=locked.newLocks.length?cabinetGames.clover.lockRespins:bonus.respins-1
+      const lockedCount=Object.keys(locked.values).length
+      const fullBoard=lockedCount===15
+      const featureComplete=bonus.respins===0||fullBoard
+      const redCount=Object.values(locked.kinds).filter(kind=>kind==='red').length
+      const grandAwarded=Boolean(bonus.grandAwarded||redCount>=3)
+      const grandWon=featureComplete&&grandAwarded&&!bonus.grandPaid
+      const featureTotal=cloverFeaturePayout(locked.values,fullBoard,grandAwarded)
+      bonus.grandAwarded=grandAwarded
+      bonus.grandPaid=grandAwarded
+      if(featureComplete) s.cloverFeature=null
+      else s.cloverFeature=bonus
+      finishSlots(s,0,featureComplete?featureTotal:0,{variant,stops,grid:locked.grid,reels:locked.grid[1],wins:[],bet:stake,featureSpin:true,
+        cloverValues:locked.values,cloverKinds:locked.kinds,cloverLockedBefore:previousValues,cloverKindsBefore:previousKinds,cloverNewLocks:locked.newLocks,
+        lockedCount,respinsRemaining:featureComplete?0:bonus.respins,featureTotal,featureValueSum:Object.values(locked.values).reduce((sum,value)=>sum+value,0),
+        fullBoard,grandAwarded,grandWon,featureBet:stake,featureComplete})
+      return
+    }
+    const wins=cabinetWins(variant,grid,free&&variant==='vault'?freeSymbol:undefined,baseGrid)
+    const linePayout=cabinetWinPayout(variant,stake,wins)
     if(variant==='vault'){
       let freeTotal=null
       if(free){
@@ -233,29 +290,24 @@ export function gameAction(s, data, room) {
         const options=[...new Set(cabinetGames.vault.symbols.filter(symbol=>symbol!=='✧'))]
         s.freeVault={bet:stake,remaining:awarded,symbol:options[random(options.length)],won:0}
       }
-      finishSlots(s,free?0:stake,linePayout,{variant,stops,grid,reels:grid[1],wins,awarded,free,freeSymbol,
+      finishSlots(s,free?0:stake,linePayout,{variant,stops,grid,reels:grid[1],wins,bet:stake,awarded,free,freeSymbol,
         expanded,freeSpinsRemaining:s.freeVault?.remaining??0,freeTotal})
     }else if(variant==='clover'){
-      if(free){
-        const feature=bonus
-        const featurePayout=Array.from({length:clovers},()=>stake*(4+random(5))/10).reduce((total,value)=>total+value,0)
-        feature.collected+=clovers
-        feature.payout+=featurePayout
-        feature.linesWon=(feature.linesWon??0)+linePayout
-        feature.spinsPlayed++
-        feature.remaining=Math.min(12,feature.remaining-1+Math.min(clovers,3))
-        const featureComplete=feature.remaining===0||feature.spinsPlayed>=20
-        const featureTotal=feature.payout+feature.linesWon
-        if(featureComplete) s.cloverFeature=null
-        else s.cloverFeature=feature
-        finishSlots(s,0,linePayout+(featureComplete?feature.payout:0),{variant,stops,grid,reels:grid[1],wins,free:true,
-          featureHits:feature.collected,featureRemaining:s.cloverFeature?.remaining??0,
-          featureTotal,featureComplete})
-      }else{
-        const featureStarted=clovers>=4
-        if(featureStarted) s.cloverFeature={bet:stake,remaining:5,collected:0,payout:0,spinsPlayed:0}
-        finishSlots(s,stake,linePayout,{variant,stops,grid,reels:grid[1],wins,featureStarted,clovers})
+      const featureStarted=clovers>=cabinetGames.clover.lockTrigger
+      let cloverValues={},cloverKinds={},grandAwarded=false,grandWon=false
+      if(featureStarted){
+        const prizes=Array.from({length:clovers},()=>{
+          const kind=cloverPrizeKind(random(cloverJackpotOdds.scale))
+          return {kind,value:cloverPrizeValue(kind,stake,cloverValueMultipliers[random(cloverValueMultipliers.length)])}
+        })
+        const locked=lockCloverGrid(grid,{},prizes)
+        grid=locked.grid;cloverValues=locked.values;cloverKinds=locked.kinds
+        grandAwarded=Object.values(cloverKinds).filter(kind=>kind==='red').length>=3
+        s.cloverFeature={bet:stake,values:cloverValues,kinds:cloverKinds,grandAwarded,respins:cabinetGames.clover.lockRespins,spinsPlayed:0}
       }
+      finishSlots(s,stake,linePayout,{variant,stops,grid,reels:grid[1],wins,bet:stake,featureBet:stake,featureStarted,clovers,
+        cloverValues,cloverKinds,grandAwarded,grandWon,featureTotal:featureStarted?undefined:0,
+        lockedCount:Object.keys(cloverValues).length,respinsRemaining:featureStarted?cabinetGames.clover.lockRespins:0})
     }else finishSlots(s,stake,linePayout,{variant,stops,grid,reels:grid[1],wins,free:false})
     return
   }

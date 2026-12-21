@@ -718,6 +718,7 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
       mesh.layers.disable(0)
       clothing.layers.disable(0)
       const source=full.attributes.position.array
+      const bindNormals=normals.array.slice(), posedNormals=normals.array
       const jointIndices=full.attributes.skinIndex.array,jointWeights=full.attributes.skinWeight.array
       const morphs=full.morphAttributes.position.map(attribute=>attribute.array)
       const transforms=bones.map(()=>new T.Matrix4()),boneMatrix=new T.Matrix4()
@@ -739,7 +740,8 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
             const influence=influences[m]
             x+=influence*morphs[m][i];y+=influence*morphs[m][i+1];z+=influence*morphs[m][i+2]
           }
-          let px=0,py=0,pz=0
+          let px=0,py=0,pz=0,nx=0,ny=0,nz=0
+          const bx=bindNormals[i],by=bindNormals[i+1],bz=bindNormals[i+2]
           for(let k=j;k<j+4;k++){
             const w=jointWeights[k]
             if(!w) continue
@@ -747,11 +749,16 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
             px+=w*(x*e[0]+y*e[4]+z*e[8]+e[12])
             py+=w*(x*e[1]+y*e[5]+z*e[9]+e[13])
             pz+=w*(x*e[2]+y*e[6]+z*e[10]+e[14])
+            nx+=w*(bx*e[0]+by*e[4]+bz*e[8])
+            ny+=w*(bx*e[1]+by*e[5]+bz*e[9])
+            nz+=w*(bx*e[2]+by*e[6]+bz*e[10])
           }
           dest[i]=px;dest[i+1]=py;dest[i+2]=pz
+          const length=Math.sqrt(nx*nx+ny*ny+nz*nz)||1
+          posedNormals[i]=nx/length;posedNormals[i+1]=ny/length;posedNormals[i+2]=nz/length
         }
         positions.needsUpdate=true
-        smoothAvatarNormals(baked,full.userData.normalSeams)
+        normals.needsUpdate=true
       }
       disposeCpuSkin=()=>{
         for(const surface of surfaces) surface.geometry.dispose()

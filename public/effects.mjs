@@ -141,15 +141,33 @@ export function classicMultiplier(reels){
   return reels[0]===reels[1]||reels[1]===reels[2]?2:0
 }
 export function vaultAward(grid){return grid.flat().filter(symbol=>symbol==='✧').length>=3?10:0}
-export const cloverSymbols=['☘','✦','◈','♣','7','✿','◇','✦','◈','♣','7','✿','◇','✦','◈','♣']
+export const cloverSymbols=['☘','✦','◈','♥','7','✿','◇','✦','◈','♥','7','✿','◇','✦','◈','♥','☘']
+export const cloverValueMultipliers=[.2,.5,1,1.5,3.5]
+export const cloverJackpotOdds={scale:1_000_000,major:1,minor:50,mini:1000,red:200}
+export const cloverJackpotChips={grand:50000,major:5000,minorCap:5000,miniCap:1000}
+export const cloverPrizeColors={cash:'#66e58b',mini:'#c4ff63',minor:'#58a7ff',major:'#bd8bff',red:'#ff596b'}
 export const defaultCabinetGame='vault'
-const linePatterns=[[0,0,0,0,0],[1,1,1,1,1],[2,2,2,2,2],[0,1,2,1,0],[2,1,0,1,2]]
+export const bookPaylines=[
+  [1,1,1,1,1],[0,0,0,0,0],[2,2,2,2,2],[0,1,2,1,0],[2,1,0,1,2],
+  [0,0,1,2,2],[2,2,1,0,0],[1,0,0,0,1],[1,2,2,2,1],[0,1,1,1,2]
+]
 export const cabinetGames={
   vault:{
     title:'Sternengruft', mark:'✷', tone:'#ffd78e', backdrop:'#33233d',
-    label:'5 Linien · Freispiele', payouts:[0.6,1.5,5],
+    label:'10 Linien · Freispiele', lines:10, payoutScale:.875, topSymbols:['☾','✷','◈','⌬'],
+    twoPayouts:[.665,1.995,6.65,16.625], payouts:[1.995,4.9875,16.625],
+    scatter:'✧',scatterPay:[1,5,50],
+    symbolColors:{'☾':'#f3d16f','✷':'#ff9369','◈':'#72d6ff','⌬':'#bc91ff','✦':'#ff8fd0','△':'#9af0cb','✧':'#fff3b0'},
     symbols:['☾','✷','◈','⌬','✦','☾','△','✷','◈','☾','✷','◈','⌬','✦','☾','△','✷','◈','☾','✧'],
-    rules:['3 / 4 / 5 gleiche ab links: 0,6× / 1,5× / 5×','✷ verdoppelt den Gewinn seiner Linie','3+ ✧ überall geben 10 Freispiele; ein Symbol expandiert in der Bonusrunde']
+    rules:['Hohe Symbole zahlen ab 2 gleichen auf einer Gewinnlinie','Niedrige Symbole zahlen ab 3 gleichen von links','3+ ✧ geben 10 Freispiele mit zufällig gewähltem Bonussymbol','Das Bonussymbol expandiert auf ganze Walzen und zahlt auf gespielten Linien in beliebiger Position']
+  },
+  fairy:{
+    title:'Fairy House', mark:'❂', tone:'#b9e8ff', backdrop:'#24234e',
+    label:'10 Linien · Haftende Wilds', lines:10, wild:'❂', scatter:'❁',
+    freeGames:8, payouts:[1.34,4.45,12.85],
+    symbols:['♢','☾','♧','❂','♢','✿','☾','❁','♧','♢','❀','☾','✿','♧','♢','❀'],
+    symbolColors:{'❂':'#fff0ae','❁':'#ffc4e3','♢':'#a7c7ff','☾':'#f8dd9a','♧':'#a8eebc','✿':'#ffc3fb','❀':'#aaeefa'},
+    rules:['3+ ❁ starten 8 Freispiele.','❂ ersetzt normale Symbole auf Walze 2–4.','Im Bonus füllt ❂ die ganze Walze und bleibt bis zum Ende haften.','Je Linie zählt die beste Kombination ab drei Symbolen.']
   },
   reef:{
     title:'Nebelriff', mark:'❋', tone:'#83efdf', backdrop:'#12444b',
@@ -202,15 +220,19 @@ export const cabinetGames={
   },
   clover:{
     title:'Kleeblatt-Labor', mark:'☘', tone:'#a5edb5', backdrop:'#173c2c',
-    label:'15 Felder · Kleeblatt-Feature', dedicated:true, scatter:'☘', scatterPay:[2,4,8],
-    payouts:[4,10,27],
+    label:'10 Linien · Lock & Win', dedicated:true, scatter:'☘',
+    lockTrigger:5, lockRespins:3,
+    lines:10, topSymbols:['✦','◈','♥'], twoPayouts:[.4,1.5,5,14],
+    symbolColors:{'☘':'#66e58b','✦':'#ffd166','◈':'#58a7ff','♥':'#ff6b81','7':'#f8f6ff','✿':'#e884ff','◇':'#f4bd62'},
+    payouts:[3.5,8,22],
     symbols:cloverSymbols,
-    rules:['3 / 4 / 5 gleiche ab links: 4× / 10× / 27×','4+ Kleeblätter starten das Feature','5 Bonus-Spins · Kleeblätter fügen Spins hinzu']
+    rules:['Hohe Symbole zahlen ab 2 gleichen auf einer Gewinnlinie','Zwei Herzen zahlen 0,8× Linieneinsatz','Niedrige Symbole zahlen ab 3 gleichen von links','5+ Kleeblätter starten Lock & Win mit 3 Respins; neue Treffer setzen sie zurück','Unter 5 gibt es weder Kleeblattwerte noch eine Jackpot-Auszahlung','Wert-Kleeblätter werden nur im Feature gesammelt; bei 15 verdoppelt sich die Summe']
   }
 }
 
-export function expandCabinetSymbol(grid,symbol){
+export function expandCabinetSymbol(grid,symbol,minimum=1){
   const expanded=grid[0].flatMap((_,column)=>grid.some(row=>row[column]===symbol)?[column]:[])
+  if(expanded.length<minimum) return {grid,expanded:[]}
   return {
     grid:grid.map(row=>row.map((value,column)=>expanded.includes(column)?symbol:value)),
     expanded
@@ -220,7 +242,8 @@ export function expandCabinetSymbol(grid,symbol){
 export function cabinetSymbol(id,lane,stop,row){
   const strip=cabinetGames[id].symbols
   const direction=id==='reef' && lane%2===1 ? -1 : 1
-  return strip[mod(stop+(1-row)*direction,strip.length)]
+  const symbol=strip[mod(stop+(1-row)*direction,strip.length)]
+  return id==='fairy'&&symbol==='❂'&&(lane===0||lane===4)?'❀':symbol
 }
 // Settled results belong to the paytable/reel layout that produced them.
 // A saved result from an earlier version must still display its exact grid.
@@ -234,7 +257,7 @@ export function cabinetStep(t,lane,from,to,size){
   const progress=clamp((t-lane*55)/(1240+lane*101))
   return from+((3+lane)*size+mod(to-from,size))*(1-(1-progress)**2)
 }
-export function cabinetWins(id,grid){
+export function cabinetWins(id,grid,bonusSymbol,baseGrid=grid){
   const spec=cabinetGames[id]
   const clusterMin=id==='reef'?4:spec.cluster
   if(clusterMin){
@@ -261,24 +284,111 @@ export function cabinetWins(id,grid){
   }
   const payouts=spec.payouts??(id==='vault'?[2,5,16]:[2,5,14])
   if(spec.ways) return cabinetWays(spec,grid,payouts)
-  const lines=linePatterns.slice(0,id==='polar'?3:spec.lines??5)
+  const lines=bookPaylines.slice(0,id==='polar'?3:spec.lines??5)
   const wild=id==='polar'?'ϟ':spec.wild
-  const wins=lines.flatMap(line=>{
-    const row=line.map((y,x)=>grid[y][x])
+  const wins=lines.flatMap((line,lineIndex)=>{
+    const row=line.map((y,x)=>baseGrid[y][x])
     const symbol=row.find(value=>value!==wild)
-    if(!symbol||symbol===spec.scatter) return []
-    let count=0
-    while(count<row.length&&(row[count]===symbol||row[count]===wild)) count++
-    if(count<3) return []
-    const double=id==='vault'?symbol==='✷':symbol===spec.double||
-      (id==='polar'||spec.doubleWild)&&row.slice(0,count).filter(value=>value===wild).length>=2
-    return [{cells:line.slice(0,count).map((y,x)=>y*5+x),multiplier:payouts[count-3]*(double?2:1)}]
+    if(id==='fairy'){
+      const count=row.findIndex(value=>value!==symbol&&value!==wild)
+      const matched=count<0?row.length:count
+      if(symbol===spec.scatter||matched<3) return []
+      return [{cells:line.slice(0,matched).map((y,x)=>y*5+x),multiplier:payouts[matched-3],line:lineIndex}]
+    }
+    const candidates=[]
+    if(symbol&&symbol!==spec.scatter){
+      const top=spec.topSymbols?.includes(symbol)??false
+      let count=0
+      while(count<row.length&&(row[count]===symbol||row[count]===wild)) count++
+      const minimum=top?2:3
+      if(count>=minimum){
+        const double=symbol===spec.double||(id==='polar'||spec.doubleWild)&&
+          row.slice(0,count).filter(value=>value===wild).length>=2
+        const values=top?spec.twoPayouts:payouts
+        candidates.push({cells:line.slice(0,count).map((y,x)=>y*5+x),
+          multiplier:(id==='clover'&&symbol==='♥'&&count===2?.8:values[count-minimum])*(double?2:1)*(spec.payoutScale??1)})
+      }
+    }
+    if(id==='vault'&&bonusSymbol){
+      const top=spec.topSymbols.includes(bonusSymbol)
+      const minimum=top?2:3
+      const positions=line.flatMap((y,column)=>grid[y][column]===bonusSymbol?[column]:[])
+      if(positions.length>=minimum){
+        const values=top?spec.twoPayouts:spec.payouts
+        candidates.push({cells:positions.map(column=>line[column]*5+column),
+          multiplier:values[positions.length-minimum]*(spec.payoutScale??1),expandedSymbol:true})
+      }
+    }
+    if(!candidates.length) return []
+    const best=candidates.reduce((highest,candidate)=>candidate.multiplier>highest.multiplier?candidate:highest)
+    return [{...best,line:lineIndex}]
   })
-  if(spec.scatter){
-    const cells=grid.flat().flatMap((symbol,index)=>symbol===spec.scatter?[index]:[])
-    if(cells.length>=3) wins.push({cells,multiplier:spec.scatterPay[Math.min(2,cells.length-3)],kind:'scatter'})
+  if(spec.scatter&&spec.scatterPay){
+    const cells=baseGrid.flat().flatMap((symbol,index)=>symbol===spec.scatter?[index]:[])
+    if(cells.length>=3) wins.push({cells,multiplier:spec.scatterPay[Math.min(2,cells.length-3)]*(spec.payoutScale??1),kind:'scatter'})
   }
   return wins
+}
+export function cabinetPayout(id,stake,multiplier){
+  return Math.round(stake*multiplier*2)/2
+}
+export function cabinetWinPayout(id,stake,wins){
+  const spec=cabinetGames[id]
+  const lineStake=spec.lines===10?stake/10:stake
+  const payout=wins.reduce((sum,win)=>sum+win.multiplier*(win.kind?stake:lineStake),0)
+  return Math.round(payout*2)/2
+}
+export function cloverPrize(stake,multiplier){
+  return Math.round(stake*multiplier)
+}
+export function cloverPrizeKind(roll){
+  if(!Number.isInteger(roll)||roll<0||roll>=cloverJackpotOdds.scale) throw new RangeError('Invalid clover prize roll.')
+  if(roll<cloverJackpotOdds.major) return 'major'
+  if(roll<cloverJackpotOdds.major+cloverJackpotOdds.minor) return 'minor'
+  if(roll<cloverJackpotOdds.major+cloverJackpotOdds.minor+cloverJackpotOdds.mini) return 'mini'
+  if(roll<cloverJackpotOdds.major+cloverJackpotOdds.minor+cloverJackpotOdds.mini+cloverJackpotOdds.red) return 'red'
+  return 'cash'
+}
+export function cloverPrizeValue(kind,stake,multiplier){
+  if(kind==='major') return cloverJackpotChips.major
+  if(kind==='minor') return Math.min(cloverJackpotChips.minorCap,stake*50)
+  if(kind==='mini') return Math.min(cloverJackpotChips.miniCap,stake*10)
+  return cloverPrize(stake,multiplier)
+}
+export function cloverPrizeAverage(stake){
+  const {scale,major,minor,mini}=cloverJackpotOdds
+  const cashMean=cloverValueMultipliers.reduce((sum,multiplier)=>sum+cloverPrize(stake,multiplier),0)/cloverValueMultipliers.length
+  const ordinary=scale-major-minor-mini
+  return (major*cloverPrizeValue('major',stake,0)+minor*cloverPrizeValue('minor',stake,0)+
+    mini*cloverPrizeValue('mini',stake,0)+(ordinary)*cashMean)/scale
+}
+export function cloverFeaturePayout(values,fullBoard=false,grandAwarded=false){
+  const total=Object.values(values).reduce((sum,value)=>sum+value,0)
+  return Math.round(total*(fullBoard?2:1)+(grandAwarded?cloverJackpotChips.grand:0))
+}
+export function lockCloverGrid(grid,existingValues,prizes,existingKinds={}){
+  const values={...existingValues},kinds={...existingKinds},newLocks=[]
+  let prizeIndex=0
+  for(let index=0;index<15;index++){
+    const row=Math.floor(index/5),column=index%5
+    if(grid[row][column]!=='☘'||Object.hasOwn(values,index)) continue
+    if(prizeIndex>=prizes.length) throw new RangeError('Missing prize amount for locked clover.')
+    const prize=prizes[prizeIndex++]
+    const value=typeof prize==='number'?prize:prize?.value
+    if(!Number.isFinite(value)||value<0) throw new RangeError('Invalid locked clover prize.')
+    values[index]=value
+    if(typeof prize==='object'&&typeof prize.kind==='string') kinds[index]=prize.kind
+    newLocks.push(index)
+  }
+  if(prizeIndex!==prizes.length) throw new RangeError('Unused prize amount for locked clover.')
+  const lockedGrid=grid.map(row=>row.slice())
+  for(const [cell,value] of Object.entries(values)){
+    const index=Number(cell)
+    if(!Number.isInteger(index)||index<0||index>=15||!Number.isFinite(value)||value<0)
+      throw new RangeError('Invalid locked clover prize.')
+    lockedGrid[Math.floor(index/5)][index%5]='☘'
+  }
+  return {grid:lockedGrid,values,kinds,newLocks}
 }
 
 function cabinetWays(spec,grid,payouts){
