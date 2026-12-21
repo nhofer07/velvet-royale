@@ -13,10 +13,10 @@ const db={prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){retu
   first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)}),
   execute:()=>/^\s*SELECT\b/i.test(sql)?{results:stmt.all(...args)}:{meta:stmt.run(...args)}
 }}}},async batch(statements){sqlite.exec('BEGIN');try{const result=statements.map(s=>s.execute());sqlite.exec('COMMIT');return result}catch(error){sqlite.exec('ROLLBACK');throw error}}}
-async function call(route,data,cookie){
+async function call(route,data,cookie,status=200){
   const res=await api(new Request('http://localhost/api/'+route,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:data===undefined?undefined:JSON.stringify(data)}),db)
   const packet=await res.json()
-  assert.equal(res.status,200,JSON.stringify(packet))
+  assert.equal(res.status,status,JSON.stringify(packet))
   return {packet,cookie:res.headers.get('set-cookie')?.split(';')[0]}
 }
 const guest=async name=>call('guest',{name})
@@ -58,6 +58,7 @@ const code=(await call('create',{},a.cookie)).packet.room
 await call('join',{code},b.cookie)
 await call('sit',{seat:'roulette-0'},a.cookie)
 await call('sit',{seat:'roulette-1'},b.cookie)
+const preRoulette=[credited.chips,b.packet.state.chips]
 const first=(await call('roulette',{action:'view'},a.cookie)).packet.rouletteWindow
 const w1=(await call('roulette',{action:'wager',rouletteRound:first.round,moves:[{choice:'red',bet:25}]},a.cookie)).packet.rouletteWindow
 assert.equal(w1.closes,first.closes)
@@ -73,13 +74,26 @@ const undone=(await call('roulette',{action:'wager',rouletteRound:first.round,mo
 assert.equal(undone.closes,first.closes,'An unready occupied chair restores the full window')
 await call('roulette',{action:'wager',rouletteRound:first.round,moves:[{choice:'black',bet:25}]},b.cookie)
 
+// Simulate absence beyond seat lifetime, then a browser reload with the same session.
+sqlite.prepare('UPDATE room_seats SET at=? WHERE profile=?').run(Date.now()-20000,b.packet.profile.id)
+assert.equal((await call('me',undefined,b.cookie)).packet.state.chips,preRoulette[1]-25)
+await call('sit',{seat:'roulette-1'},b.cookie)
 sqlite.prepare('UPDATE roulette_tables SET closes=? WHERE room=?').run(Date.now()-10,code)
-const ra=(await call('roulette',{action:'view'},a.cookie)).packet
-const rb=(await call('roulette',{action:'view'},b.cookie)).packet
+const lateRoulette=await call('roulette',{action:'wager',rouletteRound:first.round,moves:[{choice:'red',bet:10}]},a.cookie,400)
+assert.match(lateRoulette.packet.error,/Setzschluss/)
+const [ra,rb]=await Promise.all([a,b].map(async player=>(await call('roulette',{action:'view'},player.cookie)).packet))
 assert.equal(ra.table.starts,rb.table.starts)
 assert.equal(ra.table.number,rb.table.number)
 assert.deepEqual(ra.state.last.bets,[{choice:"red",bet:25},{choice:"red",bet:10}])
 assert.deepEqual(rb.state.last.bets,[{choice:"black",bet:25}])
+for(const [i,player,result] of [[0,a,ra],[1,b,rb]]){
+  assert.equal(result.state.chips,preRoulette[i]+result.state.last.net)
+  const repeats=await Promise.all(Array.from({length:6},()=>call('me',undefined,player.cookie)))
+  for(const repeat of repeats){
+    assert.equal(repeat.packet.state.chips,result.state.chips)
+    assert.equal(repeat.packet.state.rounds,result.state.rounds)
+  }
+}
 
 // Deterministic two-hand split and double including server-side balance and settlement.
 const c=await guest('Test Drei')
@@ -101,7 +115,10 @@ assert.equal(table.players[0].hands.length,2)
 assert.equal(table.players[0].canSplit,false)
 assert.equal(table.players[0].canDouble,true)
 assert.equal(packet.state.chips,950)
-packet=(await call('blackjack-table',{action:'double',chair:'blackjack-0',roundId:table.id,version:table.version},c.cookie)).packet
+const doubleCommand={action:'double',chair:'blackjack-0',roundId:table.id,version:table.version}
+const doubles=await Promise.all([call('blackjack-table',doubleCommand,c.cookie),call('blackjack-table',doubleCommand,c.cookie)])
+assert.equal(doubles.filter(r=>!r.packet.error).length,1)
+packet=doubles.find(r=>!r.packet.error).packet
 table=packet.blackjackTable
 assert.equal(table.players[0].activeHand,1)
 assert.equal(packet.state.chips,925)
@@ -109,9 +126,12 @@ packet=(await call('blackjack-table',{action:'hold',chair:'blackjack-0',roundId:
 const final=JSON.parse(sqlite.prepare('SELECT state FROM blackjack_tables WHERE room=?').get(solo).state)
 final.endsAt=Date.now()-1
 sqlite.prepare('UPDATE blackjack_tables SET state=? WHERE room=?').run(JSON.stringify(final),solo)
-packet=(await call('blackjack-table',{action:'view'},c.cookie)).packet
-assert.equal(packet.blackjackTable.phase,'settled')
-assert.equal(packet.state.chips,1025)
+const parallelSettlement=await Promise.all(Array.from({length:6},()=>call('blackjack-table',{action:'view'},c.cookie)))
+for(const settled of parallelSettlement){
+  assert.equal(settled.packet.blackjackTable.phase,'settled')
+  assert.equal(settled.packet.state.chips,1025)
+  assert.equal(settled.packet.state.rounds,1)
+}
 // Join, motion, and a complete shared blackjack round with both real test profiles.
 await call('stand',{},a.cookie)
 await call('stand',{},b.cookie)
@@ -136,6 +156,15 @@ sqlite.prepare('UPDATE blackjack_tables SET state=? WHERE room=?').run(JSON.stri
 shared=(await call('blackjack-table',{action:'view'},a.cookie)).packet.blackjackTable
 assert.equal(shared.phase,'turn')
 assert.equal(shared.dealer[1],null)
+sqlite.prepare('UPDATE room_seats SET at=? WHERE profile=?').run(Date.now()-20000,a.packet.profile.id)
+const returning=(await call('me',undefined,a.cookie)).packet
+assert.equal(returning.room,code)
+assert.equal(returning.state.blackjackRoom,code)
+assert.equal(returning.state.chips,ra.state.chips-35)
+await call('sit',{seat:'blackjack-0'},a.cookie)
+const tooLate=(await call('blackjack-table',{action:'bet',chair:'blackjack-0',roundId:sharedId,bets:[10]},a.cookie)).packet
+assert.match(tooLate.error,/Setzschluss/)
+assert.equal(tooLate.state.chips,returning.state.chips)
 for(const [player,chair] of [[a,'blackjack-0'],[b,'blackjack-1']]){
   assert.equal(shared.turn,player.packet.profile.id)
   shared=(await call('blackjack-table',{action:'hold',chair,roundId:sharedId,version:shared.version},player.cookie)).packet.blackjackTable
@@ -145,13 +174,23 @@ after.endsAt=Date.now()-1
 sqlite.prepare('UPDATE blackjack_tables SET state=? WHERE room=?').run(JSON.stringify(after),code)
 const lateBet=(await call('blackjack-table',{action:'bet',chair:'blackjack-0',bets:[10]},a.cookie)).packet
 assert.match(lateBet.error,/Auszahlung/)
-const sa=(await call('blackjack-table',{action:'view'},a.cookie)).packet
-const sb=(await call('blackjack-table',{action:'view'},b.cookie)).packet
+const [sa,sb]=await Promise.all([a,b].map(async player=>(await call('blackjack-table',{action:'view'},player.cookie)).packet))
 assert.equal(sa.blackjackTable.phase,'settled')
 assert.equal(sb.blackjackTable.phase,'settled')
 assert.equal(sa.state.blackjackRoom,null)
 assert.equal(sb.state.blackjackRoom,null)
 assert.deepEqual(sa.blackjackTable,lateBet.blackjackTable)
+assert.equal(sa.state.chips,ra.state.chips+35)
+assert.equal(sb.state.chips,rb.state.chips+10)
+for(const [player,result,previous] of [[a,sa,ra],[b,sb,rb]]){
+  assert.equal(result.state.rounds,previous.state.rounds+1)
+  const repeats=await Promise.all(Array.from({length:6},()=>call('me',undefined,player.cookie)))
+  for(const repeat of repeats){
+    assert.equal(repeat.packet.state.chips,result.state.chips)
+    assert.equal(repeat.packet.state.rounds,result.state.rounds)
+    assert.deepEqual(repeat.packet.state.last,result.state.last)
+  }
+}
 await call('stand',{},b.cookie)
 const rejected=(await call('blackjack-table',{action:'bet',chair:'blackjack-0',bets:[1]},a.cookie)).packet
 assert.match(rejected.error,/gültigen Einsatz/)
@@ -161,6 +200,14 @@ assert.notEqual(newRound.id,sharedId)
 assert.equal(newRound.phase,'betting')
 assert.deepEqual(newRound.dealer,[])
 assert.deepEqual(newRound.players.map(p=>[p.bet,p.cards]),[[10,[]]])
+
+// Registered profile retains chips and last result across a new login session.
+await call('upgrade',{name:'Test Drei',password:'test-account-123'},c.cookie)
+await call('logout',{},c.cookie)
+const login=await call('login',{name:'Test Drei',password:'test-account-123'})
+assert.equal(login.packet.profile.id,cid)
+assert.equal(login.packet.state.chips,1025)
+assert.equal(login.packet.state.last.game,'blackjack')
 
 const thirsty=newState()
 thirsty.nutrition={food:50,body:0,at:Date.now()-3*60000,hydration:30}
@@ -182,5 +229,5 @@ assert.match(gameAction(depleted,{action:'reset'}),/Walzen/)
 depleted.pendingSlot.until=Date.now()-1
 assert.equal(gameAction(depleted,{action:'reset'}),undefined)
 assert.equal(depleted.chips,1000)
-console.log('PASS: shared blackjack, next round, presence, quiet-period restart and reset guards.')
+console.log('PASS: shared blackjack and roulette, late wagers, duplicate double, parallel settlement, seat expiry/reconnect, profile logout/login and reset guards.')
 console.log('PASS: slot credit and every cabinet; lounge booking; synchronized two-player roulette; split, double and settlement.')

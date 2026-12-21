@@ -115,3 +115,28 @@ Statische, für alle Spieler identische Reel-Strips und Paytables; keine adaptiv
 Alle exakten RTP-Werte liegen im festgelegten 94–97%-Korridor, Varianz und Trefferquoten unterscheiden sich bewusst nach Spieltyp. Polar-Stichprobe liegt knapp außerhalb des asymptotischen 95%-Konfidenzintervalls (2,37 Standardfehler, bei zehn unabhängigen Vergleichen erwartbare Abweichung), alle Abweichungen <4 SE. Rein rechnerisch exakter Wert Polar 95,688%. Sternengruft exakter Bonusstart 0,856%; Jadezitadelle bezahlt ca. 18,625% der Drehungen aus, aber ein Teil davon nur Einsatz zurück, darum geringere Nettogewinnquote. Keine Echtgelderträge versprochen, alle Werte virtuelle Chips; eine einzelne Sitzung kann stark abweichen. Statistische Auswertung ist nicht regulatorische Zertifizierung. Die ursprünglichen Vergleichsquellen sind in Etappe 3a dokumentiert.
 
 QA: `tests/slots.mjs` kontrolliert Classic-Enumeration, Scatter-Regel, Grid/Payout-Rundung, Freispiele mit ursprünglichem Einsatz, idempotente Verbuchung, Darstellung historischer Grid-Daten und protokollierte Simulation vs. exakte Werte; in `npm test` integriert. Vollständige Browser-Abnahme mit neuer Paytable bleibt offen.
+
+## Etappe 3c – Sitzplatz-Reconnect, Setzschluss und einmalige Auszahlung
+
+Automatisierter Integrationstest der echten Request-Handler mit zwei Profilen und einem SQLite-In-Memory-Adapter (keine echten Browser/WebSocket-Sitzungen). Sitzplatz-Ablauf durch Zurückdatieren simuliert; Wiederaufnahme mit Session-Cookie und Neu-Claim, laufende Einsätze bleiben erhalten. Roulette: verspäteten Einsatz nach Setzschluss abgewiesen, gleichzeitige Abrufe, gemeinsame Zahl und exakte Netto-/Chip-Abrechnung für beide Profile, sechs weitere parallele Abrufe pro Profil ohne Buchungswiederholung. Blackjack: während aktiver Runde abgelaufenen Sitz neu geclaimt, weiterer Einsatz abgelehnt, beide Spieler mit deterministischem Schuh abgewickelt; sechs parallele Settlement-Requests beim Split/Double-Szenario sowie doppelt gesendeter Double-Befehl mit derselben Versionsnummer (nur einmal akzeptiert). Konto-Upgrade, Logout und erneuter Login mit unverändertem Profil, Stand und letztem Ergebnis getestet. Keine allgemeine Garantie für Wiederholung identischer additiver Wettrequests ohne Request-ID; diese Netzwerk-Retry-Situation und tatsächliche Multi-Browser-Reconnect-Abnahme bleiben offen.
+
+Abschluss: `npm test` PASS (alle vier Suites), `npm run build` PASS, `git diff --check` PASS. Lokaler Branch main in dieser Arbeitskopie; kein Push und keine Veröffentlichung durch den Assistenten (Benutzer übernimmt Push). Öffentlicher Link zeigt bis zum Deployment den älteren Stand.
+
+### Commit-Kette seit GitHub-Ausgangsstand e0f89b3
+
+- 70dc42b – Hals-/Kragen-Normalen, Hauttöne, Erstübergabe
+- 70d1678 – QA-Stand und Hosting-Vergleich
+- ae42eea – Flüssigkeitsanzeige entfernt, Alkoholanzeige beibehalten
+- 8c89b49 – mathematischer Baseline-Audit, Roulette-Rejection-Sampling
+- 8fb6ec4 – intakte Porträt-Geometrie und 768px-Textur
+- 8c65ba8 – Mimik-Morphs und automatisierte Tests
+- 9cb48f6 – Klatschkontakt und Fuß-IK
+- b333659 – Slot-Mathematik, Simulation und Gewinntabellen
+- Nachfolgender Commit – erweiterte Mehrspieler- und Reconnect-Tests, diese Übergabe.
+
+### Nächste Sitzung
+
+1. Neueste Commit-Kette in dieser Arbeitskopie übernehmen, zuerst `npm test` und `npm run build`.
+2. Lokalen Build im Browser öffnen und vier Porträts (alle Rollen) in tatsächlicher Casinobeleuchtung kontrollieren, Vorder-/Seiten-/Rückansichten in Bewegung; vollständig geriggte CC0-/lizenzierte Alternative suchen, falls Gesichter oder Kleidung visuell nicht genügen. Eigenständige Augen und Blicksteuerung, reichhaltigere Ausdrucksformen und vollwertige Kleidung/Animation weiter offen.
+3. Tatsächlichen Griff an der Stange, Ärmel/Stoff, Dealeranimationen, alle Ego-Emotes, Fußsohlen, Gelenke aus allen Richtungen visuell abnehmen; Slot/Roulette/Blackjack/Bar/Buffet/Revue/Gruppe/Profile/Fullscreen/Ton/Laptop-FPS und Netzwerk-Retry mit zwei Browserprofilen durchspielen.
+4. Push durch Benutzer, bestehende Site aus Hosting-Konfiguration aktualisieren und live erneut gegen den Commit prüfen. Keine Live-Abnahme der neuen Version in dieser Sitzung möglich (lokaler Server konnte im Sandbox-Kontext keinen Port binden, DNS für Git-/Asset-Zugriff blockiert).
