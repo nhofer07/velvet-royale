@@ -6,7 +6,7 @@ registerHooks({resolve(specifier,context,nextResolve){
   if(/^\/(three\.module\.min\.js|humans\.mjs|avatar-body\.mjs|effects\.mjs)$/.test(specifier)) return nextResolve(new URL('../public'+specifier,import.meta.url).href,context)
   return nextResolve(specifier,context)
 }})
-const {prepareHumans}=await import('../public/humans.mjs')
+const {prepareHumans,fitPortraitVertex}=await import('../public/humans.mjs')
 const {createActorRig}=await import('../public/actors.mjs')
 const {revueDancers}=await import('../public/effects.mjs')
 const models=JSON.parse(await readFile(new URL('../public/humans.json',import.meta.url),'utf8'))
@@ -14,6 +14,28 @@ const headData=JSON.parse(await readFile(new URL('../public/heads.json',import.m
 for(const body of Object.values(headData)) body.textures=body.images.map(()=>new T.Texture())
 const portraitData=JSON.parse(await readFile(new URL('../public/portraits.json',import.meta.url),'utf8'))
 for(const portrait of Object.values(portraitData)) portrait.map=new T.Texture()
+// Validate the neck deformation against independent finite differences.
+// A transported normal must be perpendicular to both deformed tangents.
+const sourceNormal=new T.Vector3(.2,.7,.5).normalize()
+const tangentA=new T.Vector3().crossVectors(sourceNormal,new T.Vector3(1,0,0)).normalize()
+const tangentB=new T.Vector3().crossVectors(sourceNormal,tangentA).normalize()
+const fit=(p,n=new T.Vector3())=>{
+  const result=new T.Vector3()
+  fitPortraitVertex(...p.toArray(),...sourceNormal.toArray(),.151,.193,.117,1.43,.04,result,n)
+  return result
+}
+for(const y of [.01,.069,.07,.09,.19,.32,.38,.381,.7]){
+  for(const x of [-.3,0,.3]){
+    const p=new T.Vector3(x,y,.23), n=new T.Vector3()
+    fit(p,n)
+    assert.ok(Math.abs(n.length()-1)<1e-10)
+    for(const tangent of [tangentA,tangentB]){
+      const a=fit(p.clone().addScaledVector(tangent,1e-6))
+      const b=fit(p.clone().addScaledVector(tangent,-1e-6))
+      assert.ok(Math.abs(a.sub(b).normalize().dot(n))<1e-5,'Portrait normal is not perpendicular to deformed tangent')
+    }
+  }
+}
 const makeHuman=prepareHumans(models,{},headData,portraitData)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera()
 function attach(parent,obj,x=0,y=0,z=0){obj.position.set(x,y,z);parent.add(obj);return obj}
@@ -39,6 +61,11 @@ for(const [index,dancer] of revueDancers.entries()){
   }
   assert.ok(skin.geometry.hasAttribute('uv'))
   assert.equal(skin.material[0].map,headData.female.textures[0])
+  const expectedComplexion={amber:0xa57153,jade:0x85543e,rose:0xe0ac91}[dancer.model]
+  assert.equal(skin.material[0].color.getHex(),expectedComplexion,dancer.name+' body complexion')
+  const otherOutfit=makeHuman(dancer.color+1,dancer.model,(index+1)%5)
+  assert.equal(otherOutfit.mesh.material[0].color.getHex(),expectedComplexion,dancer.name+' complexion changed with clothing')
+  otherOutfit.dispose()
   assert.ok(clothing.material[1].bumpMap.isDataTexture)
   assert.ok(skin.geometry.index.count>0&&clothing.geometry.index.count>0)
   assert.ok(skin.geometry.attributes.position.count>5000)
@@ -151,9 +178,24 @@ for(const name of Object.keys(models)){
   const position=new T.Vector3()
   for(const part of headSurfaces){
     assert.equal(part.skeleton,human.mesh.skeleton)
+    const {normal,skinWeight,skinIndex}=part.geometry.attributes
+    for(let i=0;i<normal.count;i++){
+      const n=new T.Vector3().fromBufferAttribute(normal,i)
+      assert.ok(Math.abs(n.length()-1)<1e-5,name+' portrait normal')
+      let sum=0
+      for(let j=0;j<4;j++){
+        const weight=skinWeight.getComponent(i,j)
+        assert.ok(Number.isFinite(weight)&&weight>=0&&weight<=1)
+        if(weight>0) assert.ok(skinIndex.getComponent(i,j)<human.mesh.skeleton.bones.length)
+        sum+=weight
+      }
+      assert.ok(Math.abs(sum-1)<1e-6,name+' portrait neck weights')
+    }
+
     part.getVertexPosition(0,position)
     assert.ok(position.toArray().every(Number.isFinite),name+' head pose')
   }
   human.dispose()
 }
+console.log('PASS: all portrait normals and skin weights; nonlinear collar transform finite differences')
 console.log('PASS: walk, turn, jump, sit/stand, stance targets and first-person gesture transforms; planted frames:',plantedFrames,'max contact error:',maxContactError.toFixed(3))

@@ -308,6 +308,22 @@ export async function loadPortraits(){
   }
 }
 
+// The collar taper is a non-uniform, height-dependent deformation.
+// Transport the source normal through its inverse-transpose Jacobian so
+// the normal still describes the actual surface under the casino lighting.
+export function fitPortraitVertex(x,y,z,nx,ny,nz,scale,collarX,collarZ,cut,center,position,normal){
+  const t=T.MathUtils.clamp((y-.07)/.31,0,1)
+  const collar=1-t*t*(3-2*t)
+  const derivative=-6*t*(1-t)/.31
+  const sx=T.MathUtils.lerp(scale,collarX,collar)
+  const sz=T.MathUtils.lerp(scale,collarZ,collar)
+  position.set(x*sx,cut-.006+y*scale,center+z*sz)
+  const nX=nx/sx, nZ=nz/sz
+  const dxdy=x*(collarX-scale)*derivative
+  const dzdy=z*(collarZ-scale)*derivative
+  normal.set(nX,(ny-dxdy*nX-dzdy*nZ)/scale,nZ).normalize()
+}
+
 function fitPortrait(portrait,template,head,model){
   const vertices=decode(portrait.position,Int16Array)
   const [cut,center,width,depth]=portrait.neck
@@ -317,18 +333,20 @@ function fitPortrait(portrait,template,head,model){
   const widthAtCollar=sourceWidth*neck.scaleX
   const depthAtCollar=sourceDepth*neck.scaleZ
   const coords=new Float32Array(vertices.length)
+  const sourceNormals=decode(portrait.normal,Int8Array)
+  const normals=new Float32Array(vertices.length)
+  const point=vector(), normal=vector()
   const indices=new Uint16Array(vertices.length/3*4)
   const weights=new Float32Array(indices.length)
   const blend=new Float32Array(vertices.length/3)
   const hairMask=new Float32Array(blend.length)
   for(let i=0;i<vertices.length;i+=3){
     const y=vertices[i+1]*.0001-cut
-    const collar=1-T.MathUtils.smoothstep(y,.07,.38)
-    const sx=T.MathUtils.lerp(scale,widthAtCollar*1.10/width,collar)
-    const sz=T.MathUtils.lerp(scale,depthAtCollar*1.04/depth,collar)
-    coords[i]=vertices[i]*.0001*sx
-    coords[i+1]=neck.cut-.006+y*scale
-    coords[i+2]=neck.center+(vertices[i+2]*.0001-center)*sz
+    fitPortraitVertex(vertices[i]*.0001,y,vertices[i+2]*.0001-center,
+      sourceNormals[i]/127,sourceNormals[i+1]/127,sourceNormals[i+2]/127,
+      scale,widthAtCollar*1.10/width,depthAtCollar*1.04/depth,neck.cut,neck.center,point,normal)
+    point.toArray(coords,i)
+    normal.toArray(normals,i)
     const slot=i/3*4
     indices[slot]=neck.headIndex
     indices[slot+1]=neck.neckIndex
@@ -342,7 +360,7 @@ function fitPortrait(portrait,template,head,model){
   }
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.BufferAttribute(coords,3))
-  geometry.setAttribute('normal',new T.BufferAttribute(Float32Array.from(decode(portrait.normal,Int8Array),n=>n/127),3))
+  geometry.setAttribute('normal',new T.BufferAttribute(normals,3))
   geometry.setAttribute('uv',new T.BufferAttribute(Float32Array.from(decode(portrait.uv,Uint16Array),n=>n/4095),2))
   geometry.setAttribute('skinIndex',new T.BufferAttribute(indices,4))
   geometry.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
@@ -445,7 +463,10 @@ export function prepareHumans(data,fabrics={},heads={},portraits={}){
 
   return function createModel(color,variant,index,staff=false,firstPerson=false){
     const model=catalog[variant]
-    const [skin,hair,iris]=tone[index%tone.length]
+    // A cast member's complexion must not be derived from the RGB value of
+    // their outfit. Match the fixed portrait identities to the body palette.
+    const complexion=({amber:1,jade:3,rose:2})[variant]??index%tone.length
+    const [skin,hair,iris]=tone[complexion]
     const fabric=new T.Color(staff?0x111f2a:0x172239)
     const outfit=model.dancer?new T.Color(color).lerp(new T.Color(0x353643),.06):fabric.clone().lerp(new T.Color(color),staff?.19:.24)
     const {normalMap=null,roughnessMap=null}=fabrics[model.dancer?'stage':staff?'uniform':'casual']??{}
