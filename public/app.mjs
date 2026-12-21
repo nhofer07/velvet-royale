@@ -43,10 +43,10 @@ async function api(route, data){
   result.transit=Math.min(325,(Date.now()-began)/2)
   return result
 }
-function showToast(message){
+function showToast(message,duration=2900){
   $('toast').textContent=message
   clearTimeout(noticeTimer)
-  noticeTimer=setTimeout(()=>$('toast').textContent='',2900)
+  noticeTimer=setTimeout(()=>$('toast').textContent='',duration)
 }
 function updateSound(){
   $('sound').textContent=sound?'Ton an':'Ton aus'
@@ -455,7 +455,7 @@ function drawGame(){
       <p class="rules">Komm näher an 21 als der Dealer. Der Dealer hält ab 17. Blackjack zahlt 3:2.</p>`
   }else{
     content=`<p class="desc">Bestell per Klick auf ein Glas oder über die Karte.</p>
-      <div class="drink-menu">${Object.entries(drinks).map(([id,d])=>`<button class="second-button" data-action="drink" value="${id}" ${d.price>state.chips||barServiceStopped(state.buzz,Date.now()+nowOffset)?'disabled':''}><span>${d.name}</span><strong>${d.price} Chips</strong></button>`).join('')}</div>
+      <div class="drink-menu">${Object.entries(drinks).map(([id,d])=>`<button class="second-button" data-action="drink" value="${id}" ${d.price>state.chips||d.strength&&barLockedUI?'disabled':''}><span>${d.name}</span><strong>${d.price} Chips</strong></button>`).join('')}</div>
       <p class="rules" id="buzz-status"></p>`
   }
   modal(names[game],game==='bar'?'GETRÄNKE':'VIRTUELLE CHIPS',`${content}${resultHtml}${switchHint}${rouletteHint}${resetButton()}
@@ -605,7 +605,7 @@ function bookLounge(offer){
 }
 function paintBuffetVitals(){
   const vitals=nutritionAt(state,Date.now()+nowOffset)
-  const values={food:vitals.food,alcohol:100*alcoholLevel(state.buzz,Date.now()+nowOffset)}
+  const values={food:vitals.food,hydration:vitals.hydration,alcohol:100*alcoholLevel(state.buzz,Date.now()+nowOffset)}
   for(const [key,level] of Object.entries(values)){
     const meter=$('buffet-'+key)
     const value=Math.round(level)
@@ -627,8 +627,8 @@ function physicalHUD(){
   const hud=$('station-hud'), speaker=$('station-speaker'), status=$('station-text'), actions=$('station-actions')
   hud.hidden=false
   hud.dataset.game=game
-  $('buffet-vitals').hidden=game!=='buffet'
-  if(game==='buffet') paintBuffetVitals()
+  $('buffet-vitals').hidden=game!=='buffet'&&game!=='bar'
+  if(game==='buffet'||game==='bar') paintBuffetVitals()
   speaker.textContent=game==='bar'?'Barkeeper':game==='slots'?slotTitle():names[game]
   status.classList.toggle('error',Boolean(err))
   const bonus=$('slot-bonus')
@@ -645,7 +645,7 @@ function physicalHUD(){
   if(game==='bar'){
     barLockedUI=barServiceStopped(state.buzz,Date.now()+nowOffset)
     text=barLockedUI?barRefusal:'Was darf’s sein?'
-    buttons=Object.entries(drinks).map(([id,d])=>`<button data-station="drink" value="${id}" ${d.price>state.chips||barServiceStopped(state.buzz,Date.now()+nowOffset)?'disabled':''}>${d.name} <strong>${d.price}</strong></button>`).join('')
+    buttons=Object.entries(drinks).map(([id,d])=>`<button data-station="drink" value="${id}" ${d.price>state.chips||d.strength&&barLockedUI?'disabled':''}>${d.name} <strong>${d.price}</strong></button>`).join('')
   }
   if(game==='buffet'){
     barLockedUI=barServiceStopped(state.buzz,Date.now()+nowOffset)
@@ -761,9 +761,27 @@ function updateCountdown(){
   const label=running('roulette')?'Die Kugel rollt …':!rouletteWindow?'Tisch wird geöffnet …':phase.locked?'Setzschluss':`Setzzeit · noch ${phase.left} s`
   if(target.textContent!==label) target.textContent=label
 }
+let nextNeedsCheck=0, nextFoodNotice=0, nextDrinkNotice=0
+function remindAboutNeeds(time){
+  if(!world||!profile||document.hidden||time<nextNeedsCheck) return
+  nextNeedsCheck=time+1000
+  if((current==='buffet'||current==='bar')&&seat) paintBuffetVitals()
+  if($('toast').textContent||dialog.open||emoteMenu.open) return
+  const {food,hydration}=nutritionAt(state,Date.now()+nowOffset)
+  if(food>25) nextFoodNotice=0
+  if(hydration>25) nextDrinkNotice=0
+  const hungry=food<=25&&current!=='buffet'&&time>=nextFoodNotice
+  const thirsty=hydration<=25&&current!=='bar'&&time>=nextDrinkNotice
+  if(!hungry&&!thirsty) return
+  if(hungry) nextFoodNotice=time+60000
+  if(thirsty) nextDrinkNotice=time+60000
+  showToast(hungry&&thirsty?'Dein Charakter hat Hunger und Durst. Geh zum Buffet und zur Bar.':
+    hungry?'Dein Charakter hat Hunger. Geh zum Buffet und iss etwas.':
+    'Dein Charakter hat Durst. Geh zur Bar und trink etwas.',6500)
+}
 function animate(){
   const time=now()
-  if(current==='buffet'&&seat) paintBuffetVitals()
+  remindAboutNeeds(time)
   if(loungeReserved!==hasLoungeReservation()) updateLounge()
   if(current==='lounge'&&seat&&loungeDisplayed!==loungeActive()) paint()
   if((current==='bar'||current==='buffet')&&barLockedUI!==barServiceStopped(state.buzz,Date.now()+nowOffset)) paint()
@@ -834,7 +852,7 @@ async function task(fn,toast=false){
 }
 function play(game,action='play',choice){
   if(busy) return
-  if(action==='drink'&&barServiceStopped(state.buzz,Date.now()+nowOffset)){showToast(barRefusal);return}
+  if(action==='drink'&&drinks[choice]?.strength&&barServiceStopped(state.buzz,Date.now()+nowOffset)){showToast(barRefusal);return}
   if(action==='play'){
     if(running(game)) return
     if(state.pendingSlot){showToast('Warte, bis die Walzen stehen.');return}

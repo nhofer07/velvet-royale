@@ -62,6 +62,7 @@ export function nutritionAt(state,now=Date.now()){
   const minutes=Math.max(0,now-(saved?.at??now))/60000
   return {
     food:Math.max(0,(saved?.food??55)-minutes*3),
+    hydration:Math.max(0,(saved?.hydration??70)-minutes*4),
     body:bodyShapeOf(state),at:now
   }
 }
@@ -91,6 +92,7 @@ export const seats=Object.fromEntries(
 )
 
 export const drinks={
+  water:{name:'Wasser',price:5,hydration:50},
   beer:{name:'Bier',price:15,strength:1,seconds:10},
   spritz:{name:'Velvet Spritz',price:30,strength:1.55,seconds:16},
   whiskey:{name:'Royal Whiskey',price:45,strength:2.2,seconds:21}

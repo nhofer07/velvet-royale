@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {readdir,readFile} from 'node:fs/promises'
 import {api} from '../src/api.mjs'
 import {newState,gameAction,collectSlot} from '../src/games.mjs'
-import {cabinetGames,loungeOffers,reelMs} from '../public/effects.mjs'
+import {cabinetGames,loungeOffers,reelMs,nutritionAt} from '../public/effects.mjs'
 
 const sqlite=new DatabaseSync(':memory:')
 for(const name of (await readdir(new URL('../drizzle/',import.meta.url))).sort().filter(n=>n.endsWith('.sql'))) {
@@ -161,6 +161,16 @@ assert.notEqual(newRound.id,sharedId)
 assert.equal(newRound.phase,'betting')
 assert.deepEqual(newRound.dealer,[])
 assert.deepEqual(newRound.players.map(p=>[p.bet,p.cards]),[[10,[]]])
+
+const thirsty=newState()
+thirsty.nutrition={food:50,body:0,at:Date.now()-3*60000,hydration:30}
+assert.ok(nutritionAt(thirsty).hydration<25)
+assert.equal(gameAction(thirsty,{action:'buffet',choice:'salad'}),undefined)
+assert.ok(nutritionAt(thirsty).hydration<25)
+thirsty.buzz={level:3,until:Date.now()+15000}
+assert.equal(gameAction(thirsty,{action:'drink',choice:'water'}),undefined)
+assert.ok(nutritionAt(thirsty).hydration>65)
+assert.equal(thirsty.buzz.level,3)
 
 const depleted=newState()
 depleted.chips=0

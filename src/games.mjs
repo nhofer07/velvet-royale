@@ -86,13 +86,15 @@ const settleHand = (s, stood) => {
   })
   s.hand=null
 }
-function serveAlcohol(state,drink,choice){
+function serveDrink(state,drink,choice){
   const now=Date.now()
   const active=state.buzz?.until>now?state.buzz:null
-  if(barServiceStopped(active,now)) return barRefusal
   if(!drink||state.chips<drink.price) return 'Für dieses Getränk reichen die Chips nicht.'
+  if(drink.strength&&barServiceStopped(active,now)) return barRefusal
   state.chips-=drink.price
-  state.buzz={level:Math.min(barCutoff,(active?.level??0)+drink.strength),
+  state.nutrition=nutritionAt(state,now)
+  state.nutrition.hydration=Math.min(100,state.nutrition.hydration+(drink.hydration??22))
+  if(drink.strength) state.buzz={level:Math.min(barCutoff,(active?.level??0)+drink.strength),
     until:now+Math.min(30000,(active?active.until-now:0)+drink.seconds*1000),choice}
 }
 
@@ -124,7 +126,7 @@ export function gameAction(s, data, room) {
   if(action==='buffet'){
     const dish=Object.hasOwn(buffetMenu,choice)?buffetMenu[choice]:null
     if(!dish) return 'Wähle etwas vom Buffet.'
-    if(!dish.food) return serveAlcohol(s,dish,choice)
+    if(!dish.food) return serveDrink(s,dish,choice)
     if(s.chips<dish.price) return 'Für diese Bestellung reichen die Chips nicht.'
     const vitals=nutritionAt(s)
     const fullness=vitals.food+dish.food
@@ -135,7 +137,7 @@ export function gameAction(s, data, room) {
     return
   }
   if(action==='drink'){
-    return serveAlcohol(s,Object.hasOwn(drinks,choice)?drinks[choice]:null,choice)
+    return serveDrink(s,Object.hasOwn(drinks,choice)?drinks[choice]:null,choice)
   }
   if(action==='reset') {
     if(s.chips>=10 || s.hand || s.pending || s.blackjackRoom || s.pendingSlot || s.freeVault?.remaining) return 'Neustart ist möglich, wenn kein Mindesteinsatz mehr verfügbar ist.'
