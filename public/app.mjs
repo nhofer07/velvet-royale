@@ -199,12 +199,7 @@ function setHallExpanded(expanded){
   hallToggle.setAttribute('aria-expanded',String(expanded))
   hallToggle.setAttribute('aria-label',expanded?'Spielhalle einklappen':'Spielhalle öffnen')
 }
-try{setHallExpanded(localStorage.getItem('velvet-hall')!=='closed')}catch{}
-hallToggle.onclick=()=>{
-  const expanded=hallPanel.hidden
-  setHallExpanded(expanded)
-  try{localStorage.setItem('velvet-hall',expanded?'open':'closed')}catch{}
-}
+hallToggle.onclick=()=>setHallExpanded(hallPanel.hidden)
 const fullscreen=$('game-fullscreen'), viewport=$('viewport')
 function updateFullscreen(){
   const active=document.fullscreenElement===viewport||viewport.classList.contains('game-expanded')

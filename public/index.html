@@ -15,11 +15,11 @@
   <div class="top-actions">
     <div class="wallet" aria-label="Chipguthaben"><b class="chip-icon">◈</b><span><small>GUTHABEN</small><strong id="balance">1.000</strong></span></div>
     <button class="top-button" id="open-room"><span>♣</span> Gruppe</button>
-    <button class="top-button hall-toggle" id="hall-toggle" aria-controls="hall-panel" aria-expanded="true" aria-label="Spielhalle einklappen"><span aria-hidden="true">▤</span><span>Spielhalle</span></button>
+    <button class="top-button hall-toggle" id="hall-toggle" aria-controls="hall-panel" aria-expanded="false" aria-label="Spielhalle öffnen"><span aria-hidden="true">▤</span><span>Spielhalle</span></button>
     <button class="top-button profile-button" id="open-profile"><span class="mini-avatar">V</span><span id="profile-label">Profil</span></button>
   </div>
 </header>
-<main class="layout">
+<main class="layout hall-collapsed">
   <section class="viewport" id="viewport" aria-label="Begehbare 3D-Casinohalle">
     <div class="scene">
       <div id="world"></div>
@@ -60,7 +60,7 @@
       </div>
     </div>
   </section>
-  <aside class="side" id="hall-panel">
+  <aside class="side" id="hall-panel" hidden>
     <div class="side-heading"><div class="eyebrow">SPIELHALLE</div><h2>Dein nächstes Spiel</h2></div>
     <div class="stations">
       <button class="station slots" data-open="slots"><span class="station-icon">7</span><span><strong>Slots</strong><small>3 Walzen</small></span><i>›</i></button>
