@@ -22,7 +22,7 @@ Mit WASD läufst du und mit der Leertaste springst du. Mit E setzt du dich oder 
 
 1. Prüfe jede Änderung und halte sie in einem Git-Commit fest. Das gilt auch für README und Konfiguration.
 2. Pushe jeden Commit, damit der aktuelle Quellstand auf GitHub verfügbar ist.
-3. Veröffentliche den neuen Stand auf der Spielseite und prüfe, dass der [Spiellink](https://velvet-royale-casino.amber-cat-8288.chatgpt.site/) die aktuelle Version lädt. Wenn sich die Adresse ändert, aktualisiere auch die Links in dieser README.
+3. Sobald das Cloudflare-Deployment eingerichtet ist, veröffentlichen GitHub Actions automatisch. Prüfe nach dem ersten Deploy den Spiellink und aktualisiere diese README, falls die Adresse wechselt.
 
 ## Build
 
@@ -31,6 +31,19 @@ npm run build
 ```
 
 Das erstellt den Cloudflare-Worker-Build und die Datenbankmigrationen in `dist/`. Der Worker verwendet das D1-Binding `DB`. Bei einem Sites-Build kannst du die projektspezifische Hosting-Datei lokal als `.openai/hosting.json` hinterlegen.
+
+## Kostenlos automatisch veröffentlichen
+
+Der GitHub-Workflow `.github/workflows/deploy-cloudflare.yml` testet und baut das Spiel bei jedem Push auf `main` und veröffentlicht es als Cloudflare Worker unter einer kostenlosen `workers.dev`-Adresse. Die statischen Spieldateien werden separat ausgeliefert; Profile und Spielstände liegen in einer neuen Cloudflare-D1-Datenbank. Bestehende Daten aus einem anderen Hosting werden nicht übertragen.
+
+Einmalige Einrichtung:
+
+1. Erstelle in einem kostenlosen Cloudflare-Konto eine D1-Datenbank namens `velvet-royale-casino` und notiere ihre UUID.
+2. Erstelle ein Cloudflare-API-Token mit der Vorlage **Edit Cloudflare Workers** und zusätzlich **D1: Edit** für dieses Konto.
+3. Lege in GitHub unter **Settings → Secrets and variables → Actions** die Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` sowie die Variable `CLOUDFLARE_D1_DATABASE_ID` an.
+4. Starte den Workflow **Deploy to Cloudflare** einmal unter **Actions → Run workflow**. Er legt das Schema an und veröffentlicht die App; danach deployt jeder Push auf `main` automatisch.
+
+Das Cloudflare-Free-Angebot hat Nutzungslimits; laut [Workers-Preisdokumentation](https://developers.cloudflare.com/workers/platform/pricing/) sind derzeit bis zu 100.000 Worker-Aufrufe pro Tag enthalten. Die bisherige ChatGPT-Sites-Adresse wird dadurch nicht übernommen.
 
 Three.js liegt mit seiner MIT-Lizenz in `public/`.
 

@@ -3,3 +3,4 @@ dist/
 data/
 .DS_Store
 .openai/hosting.json
+wrangler.jsonc

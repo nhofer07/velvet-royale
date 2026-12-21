@@ -1,0 +1,8 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com
+  Cache-Control: no-cache
+
+/three.module.min.js
+  Cache-Control: public, max-age=604800
