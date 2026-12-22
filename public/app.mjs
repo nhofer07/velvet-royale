@@ -308,10 +308,10 @@ function setSeat(id){
   updateLounge()
   world?.setChip(bet)
   if(seats[id]?.game==='roulette') drawRouletteChips()
-  if(id==='slots-2'){
+  if(seats[id]?.cabinet==='select'){
     if(cabinetGames[cabinetGame]?.dedicated) cabinetGame=defaultCabinetGame
     cabinetMode='game';updateCabinet()
-  }else if(id==='slots-3'){
+  }else if(seats[id]?.cabinet==='clover'){
     cabinetMode='game';updateCabinet()
   }else if(seats[id]?.game==='slots'){
     cabinetMode='game'
@@ -700,15 +700,15 @@ function selectChip(value){
   paint()
 }
 const cabinetBonus=()=>cabinetGame==='fairy'?state.freeFairy:state.freeVault
-const freeSpins=()=>seat==='slots-2'&&(cabinetGame==='vault'||cabinetGame==='fairy')?cabinetBonus()?.remaining??0:
-  seat==='slots-3'?state.cloverFeature?.respins??state.cloverFeature?.remaining??0:0
-const displayFreeSpins=()=>running('slots')&&slotsView?.variant===cabinetGame&&seat==='slots-2'?slotsView.freeBefore:freeSpins()
+const freeSpins=()=>seats[seat]?.cabinet==='select'&&(cabinetGame==='vault'||cabinetGame==='fairy')?cabinetBonus()?.remaining??0:
+  seats[seat]?.cabinet==='clover'?state.cloverFeature?.respins??state.cloverFeature?.remaining??0:0
+const displayFreeSpins=()=>running('slots')&&slotsView?.variant===cabinetGame&&seats[seat]?.cabinet==='select'?slotsView.freeBefore:freeSpins()
 function updateCabinet(){
-  if(seat!=='slots-2'&&seat!=='slots-3') return
+  if(!['select','clover'].includes(seats[seat]?.cabinet)) return
   const result=state.last?.game==='slots'&&!state.pendingSlot?state.last:null
-  const activeCabinet=seat==='slots-3'?'clover':cabinetGame
+  const activeCabinet=seats[seat]?.cabinet==='clover'?'clover':cabinetGame
   world?.setCabinet(activeCabinet,cabinetMode,result)
-  world?.setCabinetBet(bet,displayFreeSpins(),seat==='slots-3'?state.cloverFeature:cabinetBonus(),activeCabinet)
+  world?.setCabinetBet(bet,displayFreeSpins(),seats[seat]?.cabinet==='clover'?state.cloverFeature:cabinetBonus())
 }
 function cabinetControl(action){
   if(busy||running('slots')) return
@@ -747,7 +747,7 @@ function paint(){
     }
     if(world&&seat){
       if(current==='slots') world.setSlotControls(seat,bet,canReset())
-      if(seat==='slots-2'||seat==='slots-3') updateCabinet()
+      if(seats[seat]?.cabinet==='select'||seats[seat]?.cabinet==='clover') updateCabinet()
       physicalHUD()
     }else drawGame()
   }
@@ -857,8 +857,8 @@ function play(game,action='play',choice){
   void task(async()=>{
     await guest()
     const oldReels=state.last?.game==='slots'&&!state.last.variant?state.last.reels:['♛','7','◇']
-    const packet=await api('game',{action:action==='play'?game:action,bet,choice,
-      variant:game==='slots'&&seat==='slots-2'?cabinetGame:game==='slots'&&seat==='slots-3'?'clover':undefined})
+    const packet=await api('game',{action:action==='play'?game:action,bet,choice,chair:game==='slots'?seat:undefined,
+      variant:game==='slots'&&seats[seat]?.cabinet==='select'?cabinetGame:game==='slots'&&seats[seat]?.cabinet==='clover'?'clover':undefined})
     if(game==='slots'&&action==='play'){
       const reels=packet.state.last.reels
       const duration=packet.state.last.duration??reelMs

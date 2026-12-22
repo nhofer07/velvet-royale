@@ -78,16 +78,28 @@ export const loungeOffers={
   company:{label:'Spezielle Dienste',price:350,duration:32000}
 }
 
+export const slotLayout=[
+  {x:-7.87,z:-1.5,offset:-.07,kind:'classic'},
+  {x:-6.15,z:-1.5,offset:-.34,kind:'classic'},
+  {x:-4.43,z:-1.5,offset:-.07,kind:'select'},
+  {x:-9.59,z:-1.5,offset:.20,kind:'clover'},
+  {x:-4.43,z:-3.6,offset:-.07,kind:'select'},
+  {x:-9.59,z:-3.6,offset:.20,kind:'clover'},
+  {x:-4.43,z:-5.7,offset:-.07,kind:'select'},
+  {x:-9.59,z:-5.7,offset:.20,kind:'clover'}
+]
+
 export const seats=Object.fromEntries(
   [
-    ['slots',[-7.87,-6.15,-4.43,-9.59],[-1.5,-1.5,-1.5,-1.5]],
+    ['slots',slotLayout.map(spot=>spot.x),slotLayout.map(spot=>spot.z)],
     ['roulette',[-1.18,0,1.18],[-2.43,-2.43,-2.43]],
     ['blackjack',[4.80,6.23,7.66],[-.81,-.63,-.81]],
     ['bar',[-1.37,0,1.37].map(x=>barLayout.x+x),Array(3).fill(barLayout.z-1.07)],
     ['lounge',[loungeLayout.x],[loungeLayout.z-1.48]],
     ['buffet',[buffetLayout.x-.95,buffetLayout.x,buffetLayout.x+.95],Array(3).fill(buffetLayout.z-1.11)]
   ].flatMap(([game,xs,zs])=>xs.map((x,index)=>[
-    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+(['bar','lounge','buffet'].includes(game)?-.83:.83)}
+    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+(['bar','lounge','buffet'].includes(game)?-.83:game==='slots'&&index>=4?.55:.83),
+      ...(game==='slots'?{cabinet:slotLayout[index].kind}:{})}
   ]))
 )
 

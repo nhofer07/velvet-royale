@@ -242,7 +242,16 @@ export async function api(req,db,hosted=false) {
       const round=data.rouletteRound??(await advanceRoulette(owner.room,true)).round
       return playRoulette(owner,state,data.bets??[{choice:data.choice,bet:data.bet}],round)
     }
+    if(data.action==='slots'&&data.chair){
+      const kind=seats[data.chair]?.cabinet
+      const matches=kind==='classic'?data.variant===undefined:kind==='clover'?data.variant==='clover':
+        kind==='select'&&data.variant!==undefined&&data.variant!=='clover'
+      if(!matches) return fail('Dieses Spiel gibt es am Automaten nicht.')
+      if(owner.room&&!await select('SELECT 1 FROM room_seats WHERE room=? AND profile=? AND seat=? AND at>?',
+        owner.room,owner.id,data.chair,Date.now()-seatLifetime)) return fail('Setz dich zuerst an den Automaten.',409)
+    }
     const error=gameAction(state,data,null)
+    if(!error&&data.action==='slots'&&data.chair) state.last.chair=data.chair
     if(error && !collected) return fail(error)
     if(data.action==='lounge'&&!error&&owner.room){
       const now=Date.now()
@@ -337,10 +346,11 @@ export async function api(req,db,hosted=false) {
     }
     const peers=db.prepare(`SELECT p.profile AS id,p.name,p.x,p.z,p.heading,p.moving,p.at,s.seat,p.emote,p.jump,coalesce(json_extract(pr.state,'$.nutrition.body'),0) AS body,
         CASE WHEN s.seat LIKE 'slots-%' AND json_extract(pr.state,'$.last.game')='slots'
+          AND json_extract(pr.state,'$.last.chair')=s.seat
           AND json_extract(pr.state,'$.last.at')>? THEN json_extract(pr.state,'$.last') END AS slotResult
       FROM presence p LEFT JOIN room_seats s ON s.room=p.room AND s.profile=p.profile AND s.at>?
       JOIN profiles pr ON pr.id=p.profile
-      WHERE p.room=? AND p.at>? ORDER BY (p.profile=?) DESC,p.at DESC LIMIT 21`).bind(now-2400,now-seatLifetime,profile.room,now-9500,profile.id)
+      WHERE p.room=? AND p.at>? ORDER BY (p.profile=?) DESC,p.at DESC LIMIT 21`).bind(now-9000,now-seatLifetime,profile.room,now-9500,profile.id)
     const commands=[upsert]
     if(validSeat(data.seat)) commands.push(db.prepare(`UPDATE room_seats SET at=?
       WHERE room=? AND seat=? AND profile=? AND at BETWEEN ? AND ?`).bind(now,profile.room,data.seat,profile.id,now-seatLifetime,now-2800))
@@ -356,7 +366,7 @@ export async function api(req,db,hosted=false) {
       const slot=slotResult?JSON.parse(slotResult):null
       const action=record?JSON.parse(record):null
       const gesture=action&&now-action.at<gestureDuration(action.name)?{id:action.id,name:action.name,age:Math.max(0,now-action.at)}:null
-      return {...identity,emote:gesture,slotResult:slot?{at:slot.at,reels:slot.reels,variant:slot.variant,stops:slot.stops,wins:slot.wins,net:slot.net,payout:slot.payout,age:now-slot.at}:null}
+      return {...identity,emote:gesture,slotResult:slot?{...slot,age:now-slot.at}:null}
     })
     const marked=JSON.parse(profile.state).blackjackRoom
     let blackjack={}, owner=profile

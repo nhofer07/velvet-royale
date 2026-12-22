@@ -58,7 +58,13 @@ const code=(await call('create',{},a.cookie)).packet.room
 await call('join',{code},b.cookie)
 assert.equal((await call('sit',{seat:'slots-3'},a.cookie)).packet.seat,'slots-3')
 await call('stand',{},a.cookie)
-await call('sit',{seat:'slots-4'},a.cookie,400)
+for(const chair of ['slots-4','slots-5','slots-6','slots-7']){
+  assert.equal((await call('sit',{seat:chair},a.cookie)).packet.seat,chair)
+  await call('sit',{seat:chair},b.cookie,409)
+  await call('game',{action:'slots',chair,variant:chair==='slots-4'||chair==='slots-6'?'clover':'vault',bet:25},a.cookie,400)
+  await call('stand',{},a.cookie)
+}
+await call('sit',{seat:'slots-8'},a.cookie,400)
 await call('sit',{seat:'roulette-0'},a.cookie)
 await call('sit',{seat:'roulette-1'},b.cookie)
 const preRoulette=[credited.chips,b.packet.state.chips]
