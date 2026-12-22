@@ -182,11 +182,24 @@ for(let attempt=0;attempt<100&&!testedUntriggeredCloverSpin;attempt++){
   assert.equal(collectSlot(s,Infinity),true)
 }
 assert.ok(testedUntriggeredCloverSpin,'a clover spin with fewer than five symbols must not award clover values')
-const s=newState();s.freeVault={remaining:1,bet:25}
-assert.equal(gameAction(s,{action:'slots',bet:100,variant:'vault'}),undefined)
-assert.equal(s.last.free,true);assert.equal(s.last.bet,25);assert.equal(s.chips,1000);assert.equal(s.last.net,s.last.payout)
-assert.equal(collectSlot(s,Infinity),true);assert.equal(s.chips,1000+s.last.payout)
-assert.equal(collectSlot(s,Infinity),false)
+const s=newState()
+s.freeVault={remaining:20,bet:25,symbol:'✷',won:50}
+s.chips+=50 // Simulate a bonus started before wins were held until the end.
+let winsHeld=0
+for(let attempt=0;attempt<80&&s.freeVault;attempt++){
+  assert.equal(gameAction(s,{action:'slots',bet:100,variant:'vault'}),undefined)
+  assert.equal(s.last.free,true)
+  assert.equal(s.last.bet,25)
+  assert.equal(s.chips,1050)
+  winsHeld+=s.last.payout
+  assert.equal(collectSlot(s,s.pendingSlot.until-1),false)
+  assert.equal(collectSlot(s,Infinity),true)
+  assert.equal(s.chips,1050+(s.freeVault?0:winsHeld))
+  assert.equal(collectSlot(s,Infinity),false)
+}
+assert.equal(s.freeVault,null)
+assert.ok(winsHeld>0)
+assert.equal(s.last.freeTotal,50+winsHeld)
 const fairyScreenshot=[
   ['☾','✿','♢','☾','♢'],
   ['❀','♢','♧','✿','❀'],
@@ -208,12 +221,19 @@ assert.equal(fairy.last.awarded,0)
 assert.deepEqual(fairy.last.expanded,[1,2,3])
 assert.ok(fairy.last.grid.every(row=>row.slice(1,4).every(symbol=>symbol==='❂')))
 assert.ok(fairy.last.payout>0)
+const firstFairyWin=fairy.last.payout
 assert.equal(fairy.chips,1000)
 assert.equal(collectSlot(fairy,Infinity),true)
+assert.equal(fairy.chips,1000)
 assert.equal(gameAction(fairy,{action:'slots',variant:'fairy'}),undefined)
 assert.deepEqual(fairy.last.previousWilds,[1,2,3])
 assert.equal(fairy.freeFairy,null)
-assert.equal(fairy.last.freeTotal,fairy.chips-1000+fairy.last.payout)
+assert.equal(fairy.last.freeTotal,firstFairyWin+fairy.last.payout)
+assert.equal(fairy.chips,1000)
+assert.equal(collectSlot(fairy,fairy.pendingSlot.until-1),false)
+assert.equal(collectSlot(fairy,Infinity),true)
+assert.equal(fairy.chips,1000+fairy.last.freeTotal)
+assert.equal(collectSlot(fairy,Infinity),false)
 const lockState=newState(),lockStarting=lockState.chips
 lockState.cloverFeature={bet:25,values:Object.fromEntries(Array.from({length:15},(_,i)=>[i,1])),respins:1,spinsPlayed:0}
 assert.equal(gameAction(lockState,{action:'slots',bet:100,variant:'clover'}),undefined)

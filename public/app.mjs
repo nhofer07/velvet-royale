@@ -74,9 +74,34 @@ function playNotes(notes,wave='sine'){
 function tone(high=true){
   playNotes((high?[440,554,659]:[245]).map((frequency,index)=>[frequency,index*.06,.21,.052]))
 }
-function slotWinSound(variant){
-  const notes=variant==='clover'?[523,659,784,1047]:variant==='fairy'?[587,880,1175,1319]:[330,440,523,659]
-  playNotes(notes.map((frequency,index)=>[frequency,index*.085,.28,.038]),'triangle')
+const slotSounds={
+  vault:{
+    spin:['triangle',[[115,0,.19,.055],[174,.052,.23,.038],[233,.125,.23,.028]]],
+    stop:['triangle',[[162,0,.084,.048],[412,.006,.052,.023]]],
+    win:['triangle',[[294,0,.26,.05],[349,.092,.28,.05],[440,.19,.42,.058]]],
+    bonus:['triangle',[[147,0,.48,.052],[220,.17,.42,.046],[233,.33,.41,.050],
+      [349,.50,.40,.048],[440,.69,.66,.054],[587,.76,.62,.034]]]
+  },
+  fairy:{
+    spin:['sine',[[659,0,.16,.042],[988,.062,.22,.036],[1319,.132,.24,.029]]],
+    stop:['sine',[[784,0,.065,.044],[1568,.012,.09,.024]]],
+    win:['sine',[[587,0,.26,.044],[740,.063,.24,.041],[880,.12,.32,.045],
+      [1175,.186,.52,.039],[1760,.205,.44,.017]]],
+    bonus:['sine',[[740,0,.34,.047],[988,.10,.38,.045],[1175,.20,.46,.046],
+      [1480,.29,.41,.042],[1760,.40,.52,.039],[2349,.54,.67,.031],[988,.54,.67,.031]]]
+  },
+  clover:{
+    spin:['square',[[131,0,.08,.026],[196,.055,.10,.023],[262,.12,.17,.022]]],
+    stop:['square',[[210,0,.052,.026],[330,.022,.038,.016]]],
+    win:['triangle',[[392,0,.25,.05],[523,.085,.23,.050],[659,.17,.26,.050],
+      [784,.255,.41,.053],[1047,.28,.37,.025]]],
+    bonus:['square',[[196,0,.13,.025],[262,.14,.13,.024],[392,.28,.13,.025],
+      [523,.40,.15,.025],[659,.53,.18,.025],[784,.69,.51,.025],[392,.69,.51,.020]]]
+  }
+}
+function slotSound(variant,event){
+  const [wave,notes]=(slotSounds[variant]??slotSounds.vault)[event]
+  playNotes(notes,wave)
 }
 $('sound').onclick=()=>{
   sound=!sound; try{localStorage.setItem('velvet-sound',sound?'on':'off')}catch{}
@@ -159,7 +184,7 @@ function running(game){
   return false
 }
 function paintTop(){
-  const credit=state.chips-(!state.pendingSlot&&slotsView&&now()-slotsView.started<slotsView.duration?slotsView.payout??0:0)
+  const credit=state.chips-(!state.pendingSlot&&slotsView&&now()-slotsView.started<slotsView.duration?slotsView.credit:0)
   $('balance').textContent=$('fullscreen-balance').textContent=num.format(credit)
   world?.setCabinetCredit(credit)
   $('profile-label').textContent=profile?.name ?? 'Profil'
@@ -794,7 +819,7 @@ function animate(){
     const elapsed=time-slotsView.started
     while(slotsView.reelSounds.length&&elapsed>=slotsView.reelSounds[0]){
       const stop=slotsView.reelSounds.shift()
-      if(seat===slotsView.chair&&elapsed-stop<120) playNotes([[214,0,.072,.036],[610,.008,.035,.015]],'triangle')
+      if(seat===slotsView.chair&&elapsed-stop<120) slotSound(slotsView.variant,'stop')
     }
     if(elapsed<slotsView.duration){
       for(const row of body.querySelectorAll('[data-lane]')){
@@ -810,7 +835,10 @@ function animate(){
       tones.slots=slotsView.started
       paintTop()
       clearTimeout(pollTimer);pollTimer=setTimeout(poll,0)
-      if(seat===slotsView.chair&&slotsView.payout>0) slotWinSound(slotsView.variant)
+      if(seat===slotsView.chair){
+        if(slotsView.bonus) slotSound(slotsView.variant,'bonus')
+        else if(slotsView.hasWin) slotSound(slotsView.variant,'win')
+      }
       if(current==='slots') paint()
     }
   }
@@ -870,18 +898,20 @@ function play(game,action='play',choice){
   }
   if(['hit','stand'].includes(action)&&!state.hand) return
   const slotChair=game==='slots'?seat:undefined
-  if(game==='slots'&&action==='play') playNotes([[150,0,.10,.040],[270,.036,.14,.025]],'triangle')
+  const slotVariant=seats[slotChair]?.cabinet==='select'?cabinetGame:seats[slotChair]?.cabinet==='clover'?'clover':undefined
+  if(game==='slots'&&action==='play') slotSound(slotVariant,'spin')
   void task(async()=>{
     await guest()
     const oldReels=state.last?.game==='slots'&&!state.last.variant?state.last.reels:['♛','7','◇']
-    const packet=await api('game',{action:action==='play'?game:action,bet,choice,chair:game==='slots'?seat:undefined,
-      variant:game==='slots'&&seats[seat]?.cabinet==='select'?cabinetGame:game==='slots'&&seats[seat]?.cabinet==='clover'?'clover':undefined})
+    const packet=await api('game',{action:action==='play'?game:action,bet,choice,chair:slotChair,variant:slotVariant})
     if(game==='slots'&&action==='play'){
       const reels=packet.state.last.reels
-      const {variant,anticipation,payout}=packet.state.last
+      const {variant,anticipation,payout,awarded,featureStarted,freeTotal}=packet.state.last
       const duration=packet.state.last.duration??reelMs
       const reelSounds=reduce?[]:variant?Array.from({length:5},(_,lane)=>cabinetStop(lane)+cabinetDelay(lane,anticipation)):Array.from({length:3},(_,lane)=>reelStop(lane))
-      slotsView={duration,variant:packet.state.last.variant,freeBefore:freeSpins(),from:oldReels.map(v=>symbols.indexOf(v)),result:reels.map(v=>symbols.indexOf(v)),payout,chair:slotChair,reelSounds,started:now()-(reduce?duration:0)}
+      slotsView={duration,variant,freeBefore:freeSpins(),from:oldReels.map(v=>symbols.indexOf(v)),result:reels.map(v=>symbols.indexOf(v)),
+        credit:packet.state.pendingSlot?.payout??0,hasWin:payout>0||freeTotal>0,bonus:Boolean(awarded||featureStarted),
+        chair:slotChair,reelSounds,started:now()-(reduce?duration:0)}
       world?.spinSlots(packet.state.last)
     }
     if(game==='blackjack'&&action==='play'&&seat) world?.blackjackChip(bet)

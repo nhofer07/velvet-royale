@@ -57,13 +57,13 @@ const finish = (s, game, bet, payout, detail) => {
   s.last = {game, net:payout-bet, payout, ...detail, at:Date.now()}
 }
 // The outcome is returned for the reel animation, but credit is persisted only after it stops.
-function finishSlots(s,bet,payout,detail){
+function finishSlots(s,bet,payout,detail,credit=payout){
   const at=Date.now()
   const anticipation=cabinetAnticipation(detail.variant,detail.stops,detail.featureSpin||detail.variant==='fairy'&&detail.free)
   const reelsDuration=reelMs+cabinetDelay(4,anticipation)
   const expansionAt=detail.baseGrid?reelsDuration+560:null
   const duration=expansionAt==null?reelsDuration:expansionAt+680
-  s.pendingSlot={payout,until:at+duration}
+  s.pendingSlot={payout:credit,until:at+duration}
   s.rounds++
   if(payout>bet) s.wins++
   s.last={game:'slots',net:payout-bet,payout,...detail,at,anticipation,duration,reelsDuration,expansionAt}
@@ -233,19 +233,22 @@ export function gameAction(s, data, room) {
       const wins=cabinetWins(variant,grid)
       const payout=cabinetWinPayout(variant,stake,wins)
       const awarded=!free&&baseGrid.flat().filter(symbol=>symbol===spec.scatter).length>=3?spec.freeGames:0
-      let freeTotal=null
+      let freeTotal=null,credit=payout
       if(free){
         bonus.columns=expanded
         bonus.won=(bonus.won??0)+payout
+        bonus.deferred=(bonus.deferred??0)+payout
+        credit=0
         if(--bonus.remaining===0){
           freeTotal=bonus.won
+          credit=bonus.deferred
           s.freeFairy=null
         }
       }else if(awarded){
         s.freeFairy={bet:stake,remaining:awarded,columns:[],won:0}
       }
       finishSlots(s,free?0:stake,payout,{variant,stops,grid,reels:grid[1],wins,bet:stake,free,awarded,
-        expanded,previousWilds,freeSpinsRemaining:s.freeFairy?.remaining??0,freeTotal})
+        expanded,previousWilds,freeSpinsRemaining:s.freeFairy?.remaining??0,freeTotal},credit)
       return
     }
     if(variant==='clover'&&free&&Number.isInteger(bonus.respins)){
@@ -281,13 +284,17 @@ export function gameAction(s, data, room) {
     const wins=cabinetWins(variant,grid,free&&variant==='vault'?freeSymbol:undefined,baseGrid)
     const linePayout=cabinetWinPayout(variant,stake,wins)
     if(variant==='vault'){
-      let freeTotal=null
+      let freeTotal=null,credit=linePayout
       if(free){
         bonus.remaining--
         bonus.won=(bonus.won??0)+linePayout
+        // Pre-update bonuses already credited their previous wins.
+        bonus.deferred=(bonus.deferred??0)+linePayout
+        credit=0
         if(awarded) bonus.remaining=Math.min(12,bonus.remaining+awarded)
         if(bonus.remaining===0){
           freeTotal=bonus.won
+          credit=bonus.deferred
           s.freeVault=null
         }else s.freeVault=bonus
       }else if(awarded){
@@ -295,7 +302,7 @@ export function gameAction(s, data, room) {
         s.freeVault={bet:stake,remaining:awarded,symbol:options[random(options.length)],won:0}
       }
       finishSlots(s,free?0:stake,linePayout,{variant,stops,grid,reels:grid[1],wins,bet:stake,awarded,free,freeSymbol,
-        expanded,...(expanded.length?{baseGrid}:{}),freeSpinsRemaining:s.freeVault?.remaining??0,freeTotal})
+        expanded,...(expanded.length?{baseGrid}:{}),freeSpinsRemaining:s.freeVault?.remaining??0,freeTotal},credit)
     }else if(variant==='clover'){
       const featureStarted=clovers>=cabinetGames.clover.lockTrigger
       let cloverValues={},cloverKinds={},grandAwarded=false,grandWon=false
