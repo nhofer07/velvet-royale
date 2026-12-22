@@ -38,8 +38,12 @@ export function roulettePose(ms,number){
   }
 }
 
+export function reelStop(lane){
+  return 1380+lane*250
+}
 export function reelStep(ms,lane,from,to,size=symbols.length){
-  const progress=clamp((ms-lane*70)/(1380+lane*180))
+  const start=lane*70
+  const progress=clamp((ms-start)/(reelStop(lane)-start))
   const steps=24+lane*6+mod(to-from,size)
   return from+steps*(1-(1-progress)**2)
 }
@@ -83,10 +87,10 @@ export const slotLayout=[
   {x:-6.15,z:-1.5,offset:-.34,kind:'classic'},
   {x:-4.43,z:-1.5,offset:-.07,kind:'select'},
   {x:-9.59,z:-1.5,offset:.20,kind:'clover'},
-  {x:-4.43,z:-3.6,offset:-.07,kind:'select'},
-  {x:-9.59,z:-3.6,offset:.20,kind:'clover'},
-  {x:-4.43,z:-5.7,offset:-.07,kind:'select'},
-  {x:-9.59,z:-5.7,offset:.20,kind:'clover'}
+  {x:-4.43,z:-5.26,offset:0,kind:'select',rear:true},
+  {x:-9.59,z:-5.26,offset:0,kind:'clover',rear:true},
+  {x:-6.15,z:-5.26,offset:0,kind:'select',rear:true},
+  {x:-7.87,z:-5.26,offset:0,kind:'clover',rear:true}
 ]
 
 export const seats=Object.fromEntries(
@@ -98,8 +102,8 @@ export const seats=Object.fromEntries(
     ['lounge',[loungeLayout.x],[loungeLayout.z-1.48]],
     ['buffet',[buffetLayout.x-.95,buffetLayout.x,buffetLayout.x+.95],Array(3).fill(buffetLayout.z-1.11)]
   ].flatMap(([game,xs,zs])=>xs.map((x,index)=>[
-    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+(['bar','lounge','buffet'].includes(game)?-.83:game==='slots'&&index>=4?.55:.83),
-      ...(game==='slots'?{cabinet:slotLayout[index].kind}:{})}
+    game+'-'+index,{game,x,z:zs[index],approach:zs[index]+(['bar','lounge','buffet'].includes(game)?-.83:game==='slots'&&slotLayout[index].rear?-.72:.83),
+      ...(game==='slots'?{cabinet:slotLayout[index].kind,rear:slotLayout[index].rear===true}:{})}
   ]))
 )
 
@@ -296,13 +300,16 @@ export function cabinetAnticipation(id,stops,featureSpin){
 export function cabinetDelay(lane,anticipation){
   return anticipation!=null&&lane>anticipation?(lane-anticipation)*(2000-156):0
 }
+export function cabinetStop(lane){
+  return 1240+lane*156
+}
 export function cabinetStep(t,lane,from,to,size,anticipation=null){
-  const start=lane*55, stop=1240+lane*156
+  const start=lane*55, stop=cabinetStop(lane)
   const delay=cabinetDelay(lane,anticipation)
   const travel=(3+lane)*size+mod(to-from,size)
   const normalStep=t=>travel*(1-(1-clamp((t-start)/(stop-start)))**2)
   if(!delay) return from+normalStep(t)
-  const cue=1240+anticipation*156
+  const cue=cabinetStop(anticipation)
   if(t<=cue) return from+normalStep(t)
   const cruiseSpeed=size/300
   const brake=420

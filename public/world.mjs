@@ -278,7 +278,11 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     ring(p,rx-.21,rz-.18,.185,brass)
     return p
   }
-  const slotStage=platform(-6.15,-2.53,3.02,1.78,aubergine)
+  const slotStage=group(floor,-6.15,0,-3.38)
+  shade(slotStage,0,.1,8.4,5.7)
+  box(slotStage,7.86,.13,4.7,0,.065,0,black)
+  box(slotStage,7.82,.035,4.66,0,.137,0,gold)
+  box(slotStage,7.75,.04,4.59,0,.162,0,aubergine)
   const chips=(p,x,y,z,m,n=3)=>{
     for(let i=0;i<n;i++) cyl(p,.085,.085,.033,x+(i%2)*.011,y+i*.031,z,m,14)
   }
@@ -317,9 +321,10 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const cloverMachine=layout.kind==='clover'
     const secretMachine=layout.kind==='select'
     const reelSet=symbols,reelArt=symbolArt,reelCount=3
-    const row=machineIndex<4?slotStage:platform(layout.x,layout.z-1.03,.86,1.44,aubergine)
-    const rowX=machineIndex<4?layout.x+6.15:0
-    const s=group(row,rowX,.18,layout.offset)
+    const rowX=layout.x-slotStage.position.x
+    const rowZ=layout.z-slotStage.position.z
+    const s=group(slotStage,rowX,.18,rowZ+(layout.rear?1.03:-1.03)+layout.offset)
+    if(layout.rear) s.rotation.y=Math.PI
     const cabinet={kind:layout.kind,id:cloverMachine?'clover':defaultCabinetGame,mode:'game',results:{},stops:{},free:0,creditValue:null}
     if(secretMachine||cloverMachine){
       cabinet.screen=makeCabinetScreen()
@@ -438,7 +443,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
         Object.assign(actionBox(s,'slots',action,x,1.139,.478,.31,.11,.08).userData,{chair:'slots-'+machineIndex,face:button,cap})
       })
     }
-    seat(row,rowX,1.03,aubergine)
+    seat(slotStage,rowX,rowZ,aubergine)
   }
   const labelCache=new Map()
   const engraving=(label,color='#ffeac7',ratio=2)=>{
@@ -1245,7 +1250,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       viewYaw=Math.PI+(Math.min(...angles)+Math.max(...angles))/2
       viewPitch=spot.game==='roulette'?-.50:-.435
     }else{
-      viewYaw=spot.game==='slots'?Math.PI:Math.atan2(station.x-spot.x,station.z-spot.z+(['bar','lounge','buffet'].includes(spot.game)?.20:-.28))
+      viewYaw=spot.game==='slots'?(spot.rear?0:Math.PI):Math.atan2(station.x-spot.x,station.z-spot.z+(['bar','lounge','buffet'].includes(spot.game)?.20:-.28))
       viewPitch=spot.game==='slots'?.10:-.26
     }
   }
@@ -1682,7 +1687,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
     const shift=fullTable?(stations[spot.game].x-spot.x)*.13:0
     camera.position.set(o.position.x+shift*seatBlend+Math.sin(yaw)*bow*.14,
       1.61+lift*seatBlend+height+bob-bow*.19,
-      o.position.z+(['bar','lounge','buffet'].includes(spot?.game)?-back:back)*seatBlend+Math.cos(yaw)*bow*.14)
+      o.position.z+(spot?.rear||['bar','lounge','buffet'].includes(spot?.game)?-back:back)*seatBlend+Math.cos(yaw)*bow*.14)
     target.set(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch))
     camera.lookAt(target)
     camera.rotateZ(roll)
@@ -1847,7 +1852,7 @@ export function createWorld(mount,overlay,{onNear,onOpen,onSeatKey,onDancer,onTa
       p.y=mix(p.y,py,1-Math.exp(-dt*24))
       peer.sitting=mix(peer.sitting,Number(Boolean(seat)),1-Math.exp(-dt*11))
       peer.circle.visible=!seat
-      const gesture=articulated(peer,gait,seat?(['bar','lounge','buffet'].includes(seat.game)?0:Math.PI):peer.heading,dt,peer.sitting)
+      const gesture=articulated(peer,gait,seat?(seat.rear||['bar','lounge','buffet'].includes(seat.game)?0:Math.PI):peer.heading,dt,peer.sitting)
       actors.expression(peer,now)
       const label=gesture?peer.name+' '+gesture:peer.name
       if(peer.el.textContent!==label) peer.el.textContent=label

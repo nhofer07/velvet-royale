@@ -1,5 +1,5 @@
 import {roomRealtime} from '/realtime.mjs'
-import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,seats,drinks,buffetMenu,nutritionAt,bodyShapeOf,alcoholLevel,loungeOffers,revueDancers,barServiceStopped,barRefusal,mod,clamp,denominations,slotDenominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,cabinetSelection,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
+import {symbols,pockets,redNumbers,roulettePose,reelStep,wheelMs,reelMs,reelStop,cabinetStop,cabinetDelay,seats,drinks,buffetMenu,nutritionAt,bodyShapeOf,alcoholLevel,loungeOffers,revueDancers,barServiceStopped,barRefusal,mod,clamp,denominations,slotDenominations,tableDenominations,rouletteBetLimit,feltFields,cardTotal,cabinetGames,cabinetSelection,defaultCabinetGame,gestureDuration,emotes} from '/effects.mjs'
 
 const $=(id)=>document.getElementById(id)
 const dialog=$('dialog'), body=$('dialog-body'), emoteMenu=$('emote-menu')
@@ -53,19 +53,30 @@ function updateSound(){
   $('sound').textContent=sound?'Ton an':'Ton aus'
   $('sound').setAttribute('aria-pressed',String(sound))
 }
-function tone(high=true){
+function playNotes(notes,wave='sine'){
   if(!sound) return
   try {
     audio ??= new AudioContext()
     if(audio.state==='suspended') void audio.resume()
-    for(let i=0;i<(high?3:1);i++){
+    for(const [frequency,offset,duration,volume] of notes){
       const oscillator=audio.createOscillator(), gain=audio.createGain()
-      oscillator.type='sine'; oscillator.frequency.value=(high?[440,554,659]:[245])[i]
-      const start=audio.currentTime+i*.06
-      gain.gain.setValueAtTime(.052,start);gain.gain.exponentialRampToValueAtTime(.001,start+.21)
-      oscillator.connect(gain);gain.connect(audio.destination);oscillator.start(start);oscillator.stop(start+.23)
+      const start=audio.currentTime+offset
+      oscillator.type=wave
+      oscillator.frequency.value=frequency
+      gain.gain.setValueAtTime(.001,start)
+      gain.gain.exponentialRampToValueAtTime(volume,start+.008)
+      gain.gain.exponentialRampToValueAtTime(.001,start+duration)
+      oscillator.connect(gain);gain.connect(audio.destination)
+      oscillator.start(start);oscillator.stop(start+duration+.01)
     }
   } catch {}
+}
+function tone(high=true){
+  playNotes((high?[440,554,659]:[245]).map((frequency,index)=>[frequency,index*.06,.21,.052]))
+}
+function slotWinSound(variant){
+  const notes=variant==='clover'?[523,659,784,1047]:variant==='fairy'?[587,880,1175,1319]:[330,440,523,659]
+  playNotes(notes.map((frequency,index)=>[frequency,index*.085,.28,.038]),'triangle')
 }
 $('sound').onclick=()=>{
   sound=!sound; try{localStorage.setItem('velvet-sound',sound?'on':'off')}catch{}
@@ -781,6 +792,10 @@ function animate(){
   if((current==='roulette'||current==='blackjack')&&seat) updateStationTimer()
   if(slotsView){
     const elapsed=time-slotsView.started
+    while(slotsView.reelSounds.length&&elapsed>=slotsView.reelSounds[0]){
+      const stop=slotsView.reelSounds.shift()
+      if(seat===slotsView.chair&&elapsed-stop<120) playNotes([[214,0,.072,.036],[610,.008,.035,.015]],'triangle')
+    }
     if(elapsed<slotsView.duration){
       for(const row of body.querySelectorAll('[data-lane]')){
         const lane=+row.dataset.lane
@@ -795,7 +810,7 @@ function animate(){
       tones.slots=slotsView.started
       paintTop()
       clearTimeout(pollTimer);pollTimer=setTimeout(poll,0)
-      tone(state.last?.game==='slots'&&state.last.net>0)
+      if(seat===slotsView.chair&&slotsView.payout>0) slotWinSound(slotsView.variant)
       if(current==='slots') paint()
     }
   }
@@ -854,6 +869,8 @@ function play(game,action='play',choice){
     if(state.chips<bet&&game!=='roulette'&&!(game==='slots'&&freeSpins())){showToast('Für diesen Einsatz reichen die Chips nicht.');return}
   }
   if(['hit','stand'].includes(action)&&!state.hand) return
+  const slotChair=game==='slots'?seat:undefined
+  if(game==='slots'&&action==='play') playNotes([[150,0,.10,.040],[270,.036,.14,.025]],'triangle')
   void task(async()=>{
     await guest()
     const oldReels=state.last?.game==='slots'&&!state.last.variant?state.last.reels:['♛','7','◇']
@@ -861,8 +878,10 @@ function play(game,action='play',choice){
       variant:game==='slots'&&seats[seat]?.cabinet==='select'?cabinetGame:game==='slots'&&seats[seat]?.cabinet==='clover'?'clover':undefined})
     if(game==='slots'&&action==='play'){
       const reels=packet.state.last.reels
+      const {variant,anticipation,payout}=packet.state.last
       const duration=packet.state.last.duration??reelMs
-      slotsView={duration,variant:packet.state.last.variant,freeBefore:freeSpins(),from:oldReels.map(v=>symbols.indexOf(v)),result:reels.map(v=>symbols.indexOf(v)),payout:packet.state.last.payout,started:now()-(reduce?duration:0)}
+      const reelSounds=reduce?[]:variant?Array.from({length:5},(_,lane)=>cabinetStop(lane)+cabinetDelay(lane,anticipation)):Array.from({length:3},(_,lane)=>reelStop(lane))
+      slotsView={duration,variant:packet.state.last.variant,freeBefore:freeSpins(),from:oldReels.map(v=>symbols.indexOf(v)),result:reels.map(v=>symbols.indexOf(v)),payout,chair:slotChair,reelSounds,started:now()-(reduce?duration:0)}
       world?.spinSlots(packet.state.last)
     }
     if(game==='blackjack'&&action==='play'&&seat) world?.blackjackChip(bet)

@@ -1,6 +1,6 @@
 # Velvet Royale
 
-Begehbares First-Person-Casino mit virtuellen Chips. Spiele gemeinsam Blackjack und Roulette, probiere die acht Spielautomaten aus oder besuche die Bar. Die Spielhalle hat zwei klassische Automaten, drei Kleeblatt-Automaten und drei Automaten mit Spielauswahl.
+Begehbares First-Person-Casino mit virtuellen Chips. Spiele gemeinsam Blackjack und Roulette, probiere die acht Spielautomaten aus oder besuche die Bar. Die Spielhalle hat zwei klassische Automaten, drei Kleeblatt-Automaten und drei Automaten mit Spielauswahl. Je vier Geräte stehen in einer Reihe, die beiden Reihen stehen Rücken an Rücken.
 
 [Aktuelle Spielversion öffnen](https://velvet-royale-casino.amber-cat-8288.chatgpt.site/)
 
